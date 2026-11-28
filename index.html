@@ -1,0 +1,1366 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ClearShot Camera</title>
+<meta name="theme-color" content="#101315">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ClearShot">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>*{box-sizing:border-box}html{background:#101315;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}input{-webkit-user-select:auto;user-select:auto}[hidden]{display:none!important}
+#install{margin:0;display:grid;gap:8px}
+#newver{position:absolute;left:var(--l);bottom:calc(var(--bar) + var(--b) + 120px);max-width:calc(100% - 100px);z-index:5;background:var(--accent);color:#06231c;font-weight:600}</style>
+</head><body>
+<style>
+/* Layout: full-screen camera. Menu buttons on the right, one see-through scrolling drawer beside them, capture bar at the bottom. Dark only. */
+:root{--bg:#101315;--panel:#1b2023cc;--glass:#0c0f11a6;--fg:#eef2f0;--dim:#c3cdca;--accent:#5fe0c0;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:max(10px,env(safe-area-inset-left,0px));--r:max(10px,env(safe-area-inset-right,0px));--bar:156px;color-scheme:dark}
+html,body{height:100%}
+body{background:#000;color:var(--fg);font-family:system-ui,sans-serif;overflow:hidden}
+main{position:fixed;inset:0;overflow:hidden;background:#000}
+h1{font-size:16px;margin:0}
+#view{position:absolute;inset:0;overflow:hidden;touch-action:none}
+#out,#gl{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;touch-action:none}
+#out.fill,#gl.fill{object-fit:cover}
+#vid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none}
+#vid.live{opacity:1}
+#vid.fill{object-fit:cover}
+#quick{position:absolute;left:var(--l);top:calc(var(--t) + 10px);width:min(300px,calc(100% - 100px));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;z-index:2}
+#quick button{min-height:38px;padding:4px 2px;font-size:11px;background:var(--glass)}
+#scene{position:absolute;left:calc(var(--l) + 50px);top:calc(var(--t) + 183px);max-width:calc(100% - 136px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--glass);border:1px solid var(--accent);padding:3px 8px;border-radius:6px;font-size:12px;pointer-events:none;z-index:2}
+#actbar,#moonbar{position:absolute;left:var(--l);right:calc(var(--r) + 76px);max-width:420px;bottom:calc(var(--bar) + var(--b) + 4px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 6px;z-index:2}
+#actbar select,#moonbar select{font-size:11px;padding:7px 4px;background:var(--glass);min-width:0}
+#ainfo,#minfo{grid-column:1/-1;font-size:11px;background:var(--glass);padding:4px 8px;border-radius:6px}
+main:is(.acting,.mooning) #thumb{bottom:calc(var(--bar) + var(--b) + 112px)}main.acting #bchip{bottom:calc(var(--bar) + var(--b) + 184px)}main:is(.acting,.mooning) #newver{bottom:calc(var(--bar) + var(--b) + 224px)}
+#mguide{position:absolute;translate:-50% -50%;border:2px dashed var(--accent);border-radius:50%;box-shadow:0 0 5px #000;pointer-events:none}
+#review.moonpick #mjump{display:none}
+#review{position:absolute;left:0;right:0;bottom:0;height:calc(196px + var(--b));padding:8px var(--r) calc(8px + var(--b)) var(--l);background:#0c0f11;z-index:6;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-content:start}
+#review>*{width:100%;max-width:620px;margin-inline:auto}
+#film{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px}
+#film button{flex:none;width:62px;padding:2px;font-size:10px;line-height:1.3;border-width:2px}
+#film canvas{display:block;width:100%;height:46px;object-fit:contain}
+#review .row{flex-wrap:nowrap}#review .row button{flex:1;min-width:0;padding:8px 2px;font-size:12px}#review .row button.step{flex:0 0 46px}#mwhen{flex:2;text-align:center;font-size:12px}
+main.reviewing :is(#rail,#quick,#bottom,#actbar,#moonbar,#mguide,#drawer,#thumb,#bchip,#scene,#tag,#grid,#level,#xbar){display:none!important}
+main.reviewing :is(#out,#gl){height:calc(100% - 196px - var(--b))}
+main.reviewing #status{top:calc(var(--t) + 10px)}
+#grid{position:absolute;pointer-events:none}
+#grid i{position:absolute;background:#ffffff8c;box-shadow:0 0 2px #000}
+#grid i:nth-child(-n+2){top:0;bottom:0;width:1px}
+#grid i:nth-child(n+3){left:0;right:0;height:1px}
+#grid i:nth-child(1){left:33.33%}#grid i:nth-child(2){left:66.67%}#grid i:nth-child(3){top:33.33%}#grid i:nth-child(4){top:66.67%}
+#ring{position:fixed;width:72px;height:72px;margin:-36px 0 0 -36px;border:2px solid #ffd84d;border-radius:50%;box-shadow:0 0 6px #000;pointer-events:none;z-index:3}
+#ring.passive{border-style:dashed}
+#bright{position:fixed;width:44px;height:184px;display:flex;flex-direction:column;align-items:center;gap:4px;z-index:3}
+#btrack{position:relative;flex:1;width:44px;cursor:ns-resize;touch-action:none}
+#btrack::before{content:"";position:absolute;left:21px;top:0;bottom:0;width:2px;background:#ffd84d;box-shadow:0 0 4px #000}
+#bknob{position:absolute;left:7px;width:30px;height:30px;margin-top:-15px;border-radius:50%;background:#ffd84d;color:#222;display:grid;place-items:center;font-size:19px;box-shadow:0 0 5px #000;pointer-events:none}
+#btrack{margin:15px 0}
+#breset{width:44px;padding:5px 0;font-size:12px;background:var(--glass)}
+#bchip{position:absolute;left:var(--l);bottom:calc(var(--bar) + var(--b) + 80px);font-size:12px;background:var(--glass);z-index:3}
+#thumb{position:absolute;left:var(--l);bottom:calc(var(--bar) + var(--b) + 8px);width:64px;height:64px;object-fit:cover;border:2px solid #fff;border-radius:10px;z-index:3;pointer-events:none}
+#count3{position:absolute;inset:0;display:grid;place-items:center;font-size:110px;font-weight:700;text-shadow:0 2px 14px #000;pointer-events:none;z-index:3}
+#screenflash{position:fixed;inset:0;background:#fff;z-index:20}
+#tag{position:absolute;left:var(--l);top:calc(var(--t) + 183px);background:var(--glass);padding:4px 8px;border-radius:6px;font-size:12px}
+#status{position:absolute;left:var(--l);right:calc(var(--r) + 76px);top:calc(var(--t) + 213px);margin:0;width:fit-content;max-width:calc(100% - 100px);background:var(--glass);padding:6px 10px;border-radius:8px;font-size:12px;pointer-events:none;opacity:0;transition:opacity .25s;z-index:3}
+#status.show{opacity:1}
+#rail{position:absolute;right:var(--r);top:calc(var(--t) + 10px);bottom:calc(var(--bar) + var(--b));width:66px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;scrollbar-width:none;z-index:2}
+#rail button{flex:none;min-height:46px;padding:5px 2px;font-size:11px;line-height:1.25;background:var(--glass);border-color:#ffffff30}
+#drawer{position:absolute;right:calc(var(--r) + 74px);top:calc(var(--t) + 10px);bottom:calc(var(--bar) + var(--b));width:clamp(164px,46%,210px);display:flex;flex-direction:column;background:#0c0f1180;border:1px solid #ffffff26;border-radius:14px;z-index:4}
+#dhead{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px}
+#dtitle{flex:1;font-weight:600;font-size:14px}
+#dclose{padding:6px 12px}
+#dbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 10px 12px;touch-action:pan-y}
+.sec{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.panel{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.sec>*,.panel>*{min-width:0}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button,label.btn,select,input[type=search],input[type=number]{font:inherit;font-size:13px;background:var(--panel);color:var(--fg);border:1px solid #ffffff2e;border-radius:10px;padding:9px 10px;max-width:100%}
+button,label.btn{cursor:pointer;text-align:center}
+.on,.primary{background:var(--accent)!important;color:#06231c!important;border-color:var(--accent)!important;font-weight:600}
+button:focus-visible,label.btn:focus-within,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button:disabled{opacity:.4}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.row>.grow{flex:1;min-width:0;text-align:center}
+input[type=range]{flex:1;min-width:0;accent-color:var(--accent)}
+input[type=number]{width:5.5em}
+.check{display:flex;gap:8px;align-items:flex-start;color:var(--dim);font-size:13px}
+.dim{color:var(--dim);margin:0;font-size:12px}
+#drawer .row label.dim{flex-basis:100%}
+#tabs{display:none}
+#modes{display:grid;grid-template-columns:1fr;gap:6px}
+#strip{display:grid;gap:6px}
+#chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px}
+#chips button,#strip button{font-size:12px;overflow-wrap:anywhere}
+#bottom{position:absolute;left:0;right:0;bottom:0;padding:8px var(--r) calc(10px + var(--b)) var(--l);display:grid;gap:8px;background:linear-gradient(#0000,#000b);z-index:2}
+#bottom>*{max-width:520px;width:100%;margin-inline:auto}
+#bottom .row{flex-wrap:nowrap}
+#zoombar button{padding:4px 12px}
+#zval{min-width:3.2em;text-align:right;color:var(--fg);font-size:12px}
+#level{position:absolute;left:50%;top:50%;width:0;height:0;z-index:1;pointer-events:none}
+#level *{position:absolute;box-sizing:border-box}
+#lline{left:-70px;top:-1px;width:140px;height:2px;background:#fff;box-shadow:0 0 3px #000}
+#lquarter{left:0;top:0;width:0;height:0}
+#lquarter>i{top:-1px;width:26px;height:2px;background:#ffd84d;box-shadow:0 0 3px #000}
+#lquarter>i:nth-of-type(1){left:-104px}#lquarter>i:nth-of-type(2){left:78px}
+#lwords{top:46px;left:-110px;width:220px;height:0}
+#lwords>*{position:static!important;display:block;width:fit-content;margin:0 auto 3px;padding:2px 9px;border-radius:99px;background:var(--glass);font-size:12px;text-align:center}
+#lwords>[hidden]{display:none}#lsub{color:var(--dim);font-size:11px!important}
+#lbub{display:none;left:-45px;top:-45px;width:90px;height:90px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 4px #000}
+#lbub::before{content:'';position:absolute;left:32px;top:32px;width:22px;height:22px;border:2px solid #ffd84d;border-radius:50%;box-sizing:border-box}
+#ldot{left:36px;top:36px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 0 4px #000}
+#level.bubble :is(#lline,#lquarter>i){display:none}#level.bubble #lbub{display:block}#level.bubble #lwords{top:56px}
+#level.ok :is(#lline,#lquarter>i,#ldot){background:#3ee08f}#level.ok #lbub{border-color:#3ee08f}#level.ok #ltext{background:#12693f;color:#fff}
+#xbar{position:absolute;left:var(--l);right:var(--r);max-width:430px;bottom:calc(var(--bar) + var(--b) + 4px);display:grid;grid-template-columns:minmax(0,1fr);gap:5px;background:#0c0f11c4;border:1px solid #ffffff30;border-radius:12px;padding:7px 10px;z-index:3;font-size:12px}
+#xbar[hidden]{display:none}
+#xbar .row{flex-wrap:nowrap;gap:8px}#xbar .row[hidden]{display:none}#xbar label{flex:0 0 104px;font-size:12px}#xbar span[id$=v]{flex:0 0 36px;text-align:right}
+#xbar select{flex:1;min-width:0;font-size:12px;padding:6px;background:var(--glass)}#xbar button{font-size:12px;padding:5px 10px;min-height:32px}
+#mLong .row{flex-wrap:wrap}#mLong select{flex:1 1 100%;min-width:0}
+#xbar .row input{width:0}
+#xhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#xbar.small{right:auto;padding:4px;background:none;border:0}#xbar.small>:not(#xhead),#xbar.small #xhead span{display:none}#xbar.small button{background:var(--glass)}
+main.xing #thumb{display:none}
+main.xing #rail{bottom:calc(var(--bar) + var(--b) + 170px)}main.xing #drawer{bottom:calc(var(--bar) + var(--b) + 4px)}
+@media (orientation:landscape) and (max-height:500px){#rail,#drawer{bottom:calc(10px + var(--b))}#drawer{width:210px}#bottom{right:calc(var(--r) + 292px);background:none}#status{max-width:calc(100% - 320px)}#scene{max-width:240px}#actbar,#moonbar{left:auto;top:calc(var(--t) + 10px);bottom:auto;width:260px}main:is(.acting,.mooning) #thumb{bottom:calc(var(--bar) + var(--b) + 8px)}#xbar{left:auto;right:calc(var(--r) + 76px);top:calc(var(--t) + 10px);bottom:auto;width:min(290px,max(220px,calc(100% - 406px)))}#xbar.small{right:calc(var(--r) + 76px)}main.xing #rail{bottom:calc(10px + var(--b))}#level{top:40%;left:max(50%,430px)}#lwords{top:30px}#level.bubble #lwords{top:50px}}
+#shootrow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:4px 0}
+#live{grid-area:1/1;justify-self:start}#shoot{grid-area:1/2}#flip,#discard{grid-area:1/3;justify-self:end}
+#shoot{width:70px;height:70px;padding:0;margin:0 4px;border-radius:50%;font-size:0;background:#fff!important;border:4px solid #101315!important;box-shadow:0 0 0 4px #fff}
+#shoot:active{transform:scale(.93)}
+#shoot::after{content:'';color:#06231c;font-size:30px;line-height:1}
+#shoot[data-icon=save]{background:var(--accent)!important}#shoot[data-icon=save]::after{content:'⤓'}
+#shoot[data-icon=cancel]::after{content:'✕'}
+#shoot[data-icon=expose]::after{content:'';width:30px;height:30px;border-radius:50%;background:#e5484d;display:block;margin:auto}
+#shoot[data-icon=stop]::after{content:'';width:24px;height:24px;border-radius:4px;background:#e5484d;display:block;margin:auto}
+#live,#flip,#discard{min-height:46px;max-width:104px;font-size:12px;background:var(--glass)}
+</style>
+<main>
+<div id="view"><canvas id="out" aria-label="Viewfinder"></canvas><div id="grid" hidden><i></i><i></i><i></i><i></i></div><div id="mguide" hidden></div><span id="tag">Sample scene</span></div>
+<p id="status" role="status">Hold the picture to compare with the original.</p>
+<div id="quick"><button id="flashBtn">⚡ Flash off</button><button id="delayBtn">⏱ Delay off</button><button id="hdBtn">HD on</button><button id="gridBtn"># Grid off</button><button id="lockBtn">🔓 Focus lock</button><button id="mirrorBtn">⇋ Mirror on</button><button id="smartBtn" aria-pressed="false">✨ Smart Auto off</button><button id="actBtn" aria-pressed="false">🏃 Action off</button><button id="moonBtn" aria-pressed="false">🌙 Moon off</button><button id="levelBtn" aria-pressed="false">📐 Level on</button></div>
+<div id="level" hidden aria-hidden="true"><div id="lline"></div><div id="lquarter"><i></i><i></i><div id="lwords"><b id="ltext"></b><span id="lsub"></span></div></div><div id="lbub"><i id="ldot"></i></div></div>
+<img id="thumb" alt="Last saved photo" hidden>
+<span id="scene" hidden></span>
+<div id="actbar" hidden>
+<select id="adetail" aria-label="Moment detail"><option value="standard">720p, up to 30 a sec</option><option value="smooth">Smaller, up to 60 a sec</option><option value="big">1080p, up to 15 a sec</option></select>
+<select id="ashutter" aria-label="Shutter speed"><option value="auto">Shutter: auto</option><option value="500">Fast 1/500</option><option value="1000">Faster 1/1000</option></select>
+<span id="ainfo" role="status">Action: starting…</span>
+</div>
+<div id="moonbar" hidden>
+<select id="mlens" aria-label="Camera lens for moon and tele"><option value="">Lens: automatic</option></select>
+<select id="mbright" aria-label="Moon brightness"><option value="110">Moon: darker</option><option value="150" selected>Moon: normal</option><option value="185">Moon: brighter</option></select>
+<span id="minfo">Moon mode: starting…</span>
+</div>
+<div id="xbar" hidden>
+<div id="xhead"><span>Clean up the exposure</span><button id="xhide">Hide</button></div>
+<div class="row"><label for="xbg">Background light</label><input id="xbg" type="range" min="20" max="130" value="85"><span id="xbgv"></span></div>
+<div class="row" id="xfaintrow"><label for="xfaint">Hide faint lights</label><input id="xfaint" type="range" min="0" max="80" value="14"><span id="xfaintv"></span></div>
+<div class="row"><select id="xgap" aria-label="Broken trails"><option value="0">Trail gaps: as captured</option><option value="12">Trail gaps: fill small</option><option value="26">Trail gaps: fill large</option></select><button id="xreset">Reset</button></div>
+</div>
+<section id="review" aria-label="Pick your moment" hidden>
+<div id="film"></div>
+<div class="row"><button id="mprev" class="step" aria-label="Earlier frame">‹</button><span id="mwhen" aria-live="polite"></span><button id="mnext" class="step" aria-label="Later frame">›</button></div>
+<div class="row" id="mjump"><button id="mtap">At my tap</button><button id="msharp">Sharpest</button></div>
+<div class="row"><button id="mdone">Back to camera</button><button id="msave" class="primary">Save this moment</button></div>
+</section>
+<div id="ring" hidden></div>
+<div id="bright" hidden><div id="btrack" role="slider" tabindex="0" aria-label="Brightness" aria-orientation="vertical" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span id="bknob" aria-hidden="true">☀</span></div><button id="breset" aria-label="Reset brightness">0</button></div>
+<button id="bchip" hidden></button>
+<div id="count3" aria-live="assertive" hidden></div>
+<div id="screenflash" hidden></div>
+<nav id="rail" aria-label="Camera menus">
+<button data-open="looks">Filters</button>
+<button data-open="style">Art styles</button>
+<button data-open="bg">Scenes</button>
+<button data-open="face">Faces</button>
+<button data-open="fest">Festivals</button>
+<button id="toon" data-open="cartoon">Live cartoon</button>
+<button data-open="modes">Modes</button>
+<button data-open="adjust">Enhance</button>
+<button data-open="more">More</button>
+</nav>
+<aside id="drawer" hidden aria-labelledby="dtitle">
+<div id="dhead"><span id="dtitle"></span><button id="dclose" aria-label="Close menu">✕</button></div>
+<div id="dbody">
+<section class="sec" data-sec="effects">
+<div id="tabs" class="seg"></div>
+<div id="pLooks" class="panel">
+<div class="row"><button id="prev" aria-label="Previous filters">‹</button><span id="count" class="dim grow"></span><button id="next" aria-label="More filters">›</button></div>
+<form id="jump" class="row" novalidate><input id="pnum" type="number" inputmode="numeric" min="1" step="1" aria-label="Go to page"><button class="grow">Go to page</button></form>
+<select id="finish" aria-label="Finish"></select>
+<input id="search" type="search" placeholder="Search filters" aria-label="Search filters">
+<div id="strip"></div>
+</div>
+<div id="pFx" class="panel" hidden>
+<div id="chips"></div>
+<p id="note" class="dim"></p>
+<label id="bgFile" class="btn file" hidden>Use my own background image<input id="bgPick" type="file" accept="image/*"></label>
+<div id="tolRow" class="row" hidden><label for="tol" class="dim">Wall removal</label><input id="tol" type="range" min="10" max="150" value="55"></div>
+<div id="sizeRow" class="row" hidden><label for="fsize" class="dim">Face size</label><input id="fsize" type="range" min="5" max="45" value="17"></div>
+</div>
+<button id="clear">Clear all effects</button>
+</section>
+<section class="sec" data-sec="modes" hidden>
+<div id="modes" class="seg"></div>
+<div id="mPortrait" class="panel" hidden>
+<p id="pnote" class="dim"></p>
+<div class="row"><label for="blur" class="dim">Background blur</label><input id="blur" type="range" min="1" max="100" value="55"></div>
+<div id="focusRow" class="row" hidden><label for="fradius" class="dim">Focus size</label><input id="fradius" type="range" min="15" max="70" value="34"></div>
+</div>
+<div id="mPro" class="panel" hidden>
+<p class="dim">These sliders edit the picture. Turn off Auto enhance for full manual control.</p>
+<div id="proSoft" class="panel"></div>
+<div id="proHard" class="panel"></div>
+<button id="proReset">Reset pro settings</button>
+</div>
+<div id="mLong" class="panel" hidden>
+<div class="row"><select id="ltype" class="grow" aria-label="Long exposure type"><option value="trails">Traffic light trails</option><option value="paint">Light painting</option><option value="stars">Star trails</option><option value="night">Night sky (less noise)</option><option value="silky">Silky water and motion</option></select><select id="ldur" aria-label="Duration"><option value="5">5 sec</option><option value="15" selected>15 sec</option><option value="30">30 sec</option><option value="60">1 min</option><option value="300">5 min</option><option value="900">15 min</option></select></div>
+<p id="lnote" class="dim"></p>
+<button id="rec" class="primary">Start exposure</button>
+<label class="btn file">Or blend photos I choose<input id="lpick" type="file" accept="image/*" multiple></label>
+</div>
+<div id="mMoon" class="panel" hidden>
+<p class="dim">Find the moon, tap it, zoom in with the bar below, then tap the round button. ClearShot takes a burst, lines the frames up and combines the sharpest ones.</p>
+<div class="row"><label for="msharpen" class="dim">Moon sharpening</label><select id="msharpen" class="grow"><option value="0">None</option><option value="0.7" selected>Gentle</option><option value="1.4">Strong</option></select></div>
+<p class="dim" style="white-space:pre-line">For the clearest moon:
+• Rest the phone on a tripod or wall, and set the 3 sec timer.
+• Try each back lens in the lens list. If one makes the moon bigger at 1×, that is your telephoto.
+• A clip-on telephoto or a telescope phone mount helps far more than extra zoom.
+• Craters show best around half moon.</p>
+<p class="dim">ClearShot only combines and sharpens what your camera records. It never paints in moon detail.</p>
+</div>
+<div id="mDouble" class="panel" hidden>
+<p class="dim">Add a second layer, then frame your main shot or open a photo.</p>
+<div class="row"><button id="grabLayer" class="grow">Use current view as layer</button><label class="btn file grow">Choose layer photo<input id="dpick" type="file" accept="image/*"></label></div>
+<div class="row"><select id="blend" aria-label="Blend style" class="grow"><option value="screen">Screen</option><option value="lighten">Lighten</option><option value="multiply">Multiply</option><option value="overlay">Overlay</option><option value="source-over">Even mix</option></select><button id="dremove">Remove layer</button></div>
+<div class="row"><label for="dalpha" class="dim">Layer strength</label><input id="dalpha" type="range" min="5" max="100" value="60"></div>
+</div>
+</section>
+<section class="sec" data-sec="adjust" hidden>
+<button id="auto" aria-pressed="false">Auto enhance</button>
+<div class="row"><label for="amount" class="dim">Enhance strength</label><input id="amount" type="range" min="0" max="100" value="40"></div>
+<p class="dim">Hold the camera picture to compare with the original.</p>
+<p class="dim">The Smart Auto button at the top chooses the correction for each scene by itself. It uses fixed rules, not a trained AI model.</p>
+</section>
+<section class="sec" data-sec="more" id="settingsBody" hidden>
+<h1>ClearShot Camera</h1>
+<label class="check"><input type="checkbox" id="autosave" checked><span>Save photos automatically after capture. Untick to check each photo first. On iPhone you always tap once more to save.</span></label>
+<label class="check"><input type="checkbox" id="fill" checked><span>Fill the whole screen. The edges are hidden on screen but still saved. Untick to see the full frame.</span></label>
+<select id="quality" aria-label="Preview quality"><option value="fast">Smooth (720p)</option><option value="sharp">Sharp (1080p, may lag)</option></select>
+<label class="check"><input type="checkbox" id="stack"><span>Low-light stack: less noise, but softer than a normal photo. Hold very still.</span></label>
+<label for="lens" class="dim">Camera lens (try another if tap to focus does nothing)</label>
+<select id="lens"><option value="">Automatic</option></select>
+<label class="btn file">Take photo with phone camera<input id="cam" type="file" accept="image/*" capture="environment"></label>
+<label class="btn file">Open photos<input id="pick" type="file" accept="image/*" multiple></label>
+<p class="dim">Opening 2 to 8 shots of the same still scene together merges them to reduce noise. Photos are processed on your device.</p>
+<p id="camreport" class="dim" style="white-space:pre-line">Camera report: start the camera to see what it allows.</p>
+<p id="info" class="dim">Update 10</p>
+</section>
+</div>
+</aside>
+<div id="bottom">
+<div id="zoombar" class="row"><button id="zout" aria-label="Zoom out">−</button><input id="zoom" type="range" min="1" max="8" step="0.1" value="1" aria-label="Zoom"><button id="zin" aria-label="Zoom in">+</button><span id="zval">1.0×</span></div>
+<div id="shootrow"><button id="live">Start live camera</button><button id="shoot" aria-label="Save photo" data-icon="save">Save photo</button><button id="discard" hidden>Discard</button><button id="flip" hidden>Flip camera</button></div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+/* Filters: 25 colour looks x 16 tones x 6 finishes. Each: [sat,contrast,warm,tint,fade] */
+const looks=[['Natural',1,1,0,0,0],['Vivid',1.35,1.08,0,0,0],['Soft',.9,.9,.02,0,.05],['Punch',1.2,1.22,0,0,0],['Muted',.72,.95,0,0,.04],['Golden',1.1,1.02,.12,.02,.02],['Arctic',.95,1.04,-.12,0,0],['Rose',1.02,.98,.04,.07,.03],['Forest',1.05,1.05,-.03,-.07,0],['Retro',.8,.92,.08,.02,.1],['Matte',.92,.86,0,0,.12],['Noir',0,1.3,0,0,0],['Silver',0,1,0,0,.04],['Charcoal',0,1.15,-.02,0,.1],['Sepia',.15,1,.2,.02,.05],['Candy',1.45,.97,0,.05,.04],['Desert',.88,1.06,.15,0,.05],['Ocean',1.12,1.05,-.1,-.03,.02],['Dusk',.95,1.1,-.05,.08,.03],['Sunlit',1.15,.96,.07,0,.06],['Cinema',.9,1.18,-.02,0,.03],['Pastel',.78,.82,.02,.03,.14],['Crisp',1.08,1.15,-.03,0,0],['Amber',1,1.08,.18,-.02,0],['Mist',.65,.84,-.04,0,.15]];
+const tones=[['Pure',null],['Teal',[0,.5,.5]],['Orange',[.8,.4,.1]],['Blue',[.1,.25,.8]],['Violet',[.45,.2,.75]],['Pink',[.85,.25,.5]],['Red',[.75,.1,.1]],['Gold',[.8,.65,.15]],['Lime',[.45,.7,.15]],['Green',[.1,.55,.25]],['Cyan',[.1,.65,.8]],['Navy',[.05,.1,.45]],['Plum',[.45,.1,.4]],['Coral',[.9,.4,.35]],['Olive',[.45,.45,.15]],['Indigo',[.25,.15,.6]]];
+const finishes=[['Clean',0,0],['Vignette',.5,0],['Grain',0,.07],['Film',.35,.05],['Deep edge',.85,0],['Rough',.5,.12]];
+const all=[];finishes.forEach((f,fi)=>looks.forEach(l=>tones.forEach(t=>all.push({fi,name:l[0]+(t[1]?' '+t[0]:'')+(fi?' · '+f[0]:''),l,t:t[1],f}))));
+let current=all[0],page=0;const PER=24;
+function list(){const q=$('search').value.trim().toLowerCase(),fi=+$('finish').value;return all.filter(a=>q?a.name.toLowerCase().includes(q):a.fi===fi)}
+function strip(){const L=list(),pages=Math.max(1,Math.ceil(L.length/PER));page=(page+pages)%pages;$('strip').replaceChildren(...L.slice(page*PER,(page+1)*PER).map(a=>{const b=document.createElement('button');b.textContent=a.name;if(a===current)b.className='on';b.onclick=()=>{current=a;[...$('strip').children].forEach(c=>c.className=c===b?'on':'');draw()};return b}));$('count').textContent=L.length.toLocaleString()+' of '+all.length.toLocaleString()+' filters · page '+(page+1)+'/'+pages;$('pnum').max=pages;$('pnum').placeholder='1–'+pages}
+$('jump').onsubmit=e=>{e.preventDefault();const pages=Math.max(1,Math.ceil(list().length/PER)),n=Number($('pnum').value);if(!Number.isInteger(n)||n<1||n>pages){$('status').textContent='Enter a page number from 1 to '+pages+'.';return}page=n-1;strip();$('status').textContent='Showing filter page '+n+'.';$('pnum').blur()};
+finishes.forEach((f,i)=>$('finish').add(new Option(f[0]+' finish',i)));
+$('finish').onchange=$('search').oninput=()=>{page=0;strip()};
+$('prev').onclick=()=>{page--;strip()};$('next').onclick=()=>{page++;strip()};
+
+/* GPU pipeline */
+const cv=document.createElement('canvas'),gl=cv.getContext('webgl',{preserveDrawingBuffer:true}),out=$('out'),octx=out.getContext('2d');
+let U={},programs=[],active=-1,makeProgram;let maxSide=4096;
+if(gl){
+const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o};
+const build=makeProgram=define=>{const pr=gl.createProgram();
+gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;uniform float zm,mx;varying vec2 v,scr;void main(){scr=vec2(p.x*.5+.5,.5-p.y*.5);v=(vec2(mix(scr.x,1.-scr.x,mx),scr.y)-.5)/zm+.5;gl_Position=vec4(p,0.,1.);}'));
+gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,define+`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v,scr;uniform sampler2D img;uniform vec2 px;uniform vec3 wb,tone;uniform float lo,hi,gam,amt,sat,con,warm,tint,fade,toneAmt,vig,grain,style,ev,shd,hil,shp;
+const vec3 Y=vec3(.299,.587,.114);
+vec3 en(vec3 c){vec3 f=clamp((c*wb-lo)/(hi-lo),0.,1.);f=pow(f,vec3(gam));f=mix(vec3(dot(f,Y)),f,1.05);return mix(c,f,amt);}
+float lum(vec2 p){return dot(texture2D(img,p).rgb,Y);}
+#ifdef ART
+vec3 art(){float k=max(1.,1./(px.x*800.));vec2 s=px*k*1.2;
+float tl=lum(v+s*vec2(-1.,-1.)),tc=lum(v+s*vec2(0.,-1.)),tr=lum(v+s*vec2(1.,-1.)),ml=lum(v+s*vec2(-1.,0.)),mr=lum(v+s*vec2(1.,0.)),bl=lum(v+s*vec2(-1.,1.)),bc=lum(v+s*vec2(0.,1.)),br=lum(v+s*vec2(1.,1.));
+float g=length(vec2(tr+2.*mr+br-tl-2.*ml-bl,bl+2.*bc+br-tl-2.*tc-tr));
+vec3 mid=texture2D(img,v).rgb,sum=mid;float n=1.;
+for(int i=-2;i<=2;i++){for(int j=-2;j<=2;j++){vec3 q=texture2D(img,v+px*k*2.*vec2(float(i),float(j))).rgb;float w=max(0.,1.-distance(q,mid)*4.);sum+=q*w;n+=w;}}
+vec3 col=en(sum/n);float l=dot(col,Y);vec2 f=gl_FragCoord.xy/k;
+float h1=step(.55,fract((f.x+f.y)/5.)),h2=step(.55,fract((f.x-f.y)/5.));
+float nz=fract(sin(dot(floor(f),vec2(12.9898,78.233)))*43758.5453);
+float line=smoothstep(.22,.6,g),dk=1.-l;
+if(style<1.5){float q=floor(l*5.+.5)/5.;vec3 c=col*mix(1.,(q+.06)/(l+.06),.75);c=mix(vec3(dot(c,Y)),c,1.4)*1.04+.02;return mix(c,vec3(.08,.05,.12),line*.85);}
+if(style<2.5){float p=.97-smoothstep(.08,.5,g)*.65-h1*dk*dk*.5-(nz-.5)*.08;return vec3(p);}
+if(style<3.5){vec3 c=mix(vec3(.97,.95,.9),mix(vec3(l),col,1.5),.45+.45*h1*(.4+dk)+(nz-.5)*.35);return c-smoothstep(.12,.55,g)*.45;}
+if(style<5.5){float m=max(line,max(h1*step(.45,dk),h2*step(.68,dk)));m=max(m,step(.86,dk));return mix(vec3(.97,.96,.92),style<4.5?vec3(.05):vec3(.08,.18,.62),m);}
+if(style<6.5){float p=l*.85+.12-smoothstep(.1,.5,g)*.7+(nz-.5)*.28;return vec3((p-.5)*1.25+.48);}
+if(style>7.5){
+if(style<8.5){vec3 q=floor(mix(vec3(l),col,1.55)*4.+.5)/4.;return mix(q*1.05+.03,vec3(.03),smoothstep(.16,.34,g));}
+if(style<9.5){vec3 q=floor(mix(vec3(l),col,2.)*3.+.5)/3.;return mix(q,vec3(0.),smoothstep(.1,.22,g));}
+if(style<10.5){vec3 q=floor(mix(col,vec3(1.),.38)*6.+.5)/6.;return mix(q,vec3(.38,.27,.48),smoothstep(.2,.5,g)*.8);}
+if(style<11.5){vec3 q=l<.28?vec3(.09,.08,.34):l<.5?vec3(.86,.1,.52):l<.72?vec3(1.,.55,.1):vec3(1.,.91,.25);q*=1.-step(length(fract(f/7.)-.5),.28)*.16;return mix(q,vec3(0.),smoothstep(.22,.45,g));}
+if(style<12.5){vec3 hue=.55+.45*cos(6.283*(vec3(0.,.33,.67)+l*.8+v.y*.6));return vec3(.02,.01,.07)+hue*smoothstep(.07,.4,g)*1.5;}
+if(style<13.5){float q=floor(l*3.+.5)/3.;return clamp(mix(vec3(l),col,1.7)*((q+.12)/(l+.12)),0.,1.);}
+if(style<14.5){return mix(vec3(.99,.98,.95),vec3(.07),smoothstep(.12,.3,g));}
+return mix(mix(vec3(l),col,1.25),vec3(1.),.2)+(nz-.5)*.09-smoothstep(.2,.65,g)*.22;}
+vec3 c=floor(col*4.+.5)/4.;float dotp=step(length(fract(f/6.)-.5),dk*.5);c*=1.-dotp*.25;return mix(c,vec3(0.),smoothstep(.25,.5,g));}
+#endif
+void main(){vec3 o=texture2D(img,v).rgb;
+vec3 c=mix(o,en(o),amt);
+#ifdef ART
+c=art();
+#endif
+if(shp>0.){vec3 around=texture2D(img,v+vec2(px.x,0.)).rgb+texture2D(img,v-vec2(px.x,0.)).rgb+texture2D(img,v+vec2(0.,px.y)).rgb+texture2D(img,v-vec2(0.,px.y)).rgb;c+=(o-(around+o)/5.)*shp;}c*=exp2(ev);float t0=clamp(dot(c,Y),0.,1.);c+=vec3(shd*(1.-t0)*(1.-t0)+hil*t0*t0);
+float l=dot(c,Y);c=mix(vec3(l),c,sat);c=(c-.5)*con+.5;c+=vec3(warm,tint*-.5,-warm)+vec3(tint*.5,0.,tint*.5);
+c=c*(1.-fade)+fade;l=clamp(dot(c,Y),0.,1.);c+=(tone-vec3(dot(tone,Y)))*toneAmt*(1.-l*.6);
+vec2 q=scr-.5;c*=1.-vig*smoothstep(.2,.75,length(q));
+c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)*grain;
+gl_FragColor=vec4(clamp(c,0.,1.),1.);}`));
+gl.bindAttribLocation(pr,0,'p');gl.linkProgram(pr);const u={};
+'px wb tone lo hi gam amt sat con warm tint fade toneAmt vig grain style ev shd hil shp zm mx'.split(' ').forEach(n=>u[n]=gl.getUniformLocation(pr,n));return{pr,u}};
+programs=[build(''),null];
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+for(const[k,x]of[['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE'],['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR']])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[x]);
+cv.id='gl';cv.hidden=true;out.before(cv);
+maxSide=Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE));
+}
+
+/* Scene analysis: exposure, contrast and colour cast, from a small copy */
+const mini=document.createElement('canvas'),mx=mini.getContext('2d',{willReadFrequently:true});
+let est={lo:0,hi:1,gam:1,wb:[1,1,1]},source=null,compare=false;
+function analyse(s,smooth){mini.width=mini.height=96;mx.drawImage(s,0,0,96,96);const d=mx.getImageData(0,0,96,96).data,h=new Array(256).fill(0),m=[0,0,0],n=9216;let sum=0;
+for(let i=0;i<d.length;i+=4){const y=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)|0;h[y]++;sum+=y;m[0]+=d[i];m[1]+=d[i+1];m[2]+=d[i+2]}
+const pct=f=>{let c=0;for(let i=0;i<256;i++){c+=h[i];if(c>=n*f)return i/255}return 1};
+const lo=Math.min(pct(.003),.08),hi=Math.max(pct(.997),.78),mean=Math.min(.95,Math.max(.03,(sum/n/255-lo)/(hi-lo)));
+const g=(m[0]+m[1]+m[2])/3,wb=m.map(v=>Math.min(1.12,Math.max(.9,1+(g/Math.max(v,1)-1)*.3)));
+const t={lo,hi,gam:Math.min(1.12,Math.max(.8,Math.log(.46)/Math.log(mean))),wb},k=smooth?.25:1,mix=(a,b)=>a+(b-a)*k;
+est={lo:mix(est.lo,t.lo),hi:mix(est.hi,t.hi),gam:mix(est.gam,t.gam),wb:est.wb.map((v,i)=>mix(v,t.wb[i]))}}
+let dirty=true,gen=0;
+function draw(){dirty=true}
+function useFor(art){const i=art?1:0;if(i!==active){active=i;if(!programs[i])programs[i]=makeProgram('#define ART\n');gl.useProgram(programs[i].pr);U=programs[i].u}}
+function upload(s,w=s.width,h=s.height){useFor(fx.style&&!compare);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}gl.viewport(0,0,w,h);gl.uniform1f(U.zm,1);gl.uniform1f(U.mx,0);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,s);gl.uniform2f(U.px,1/w,1/h)}
+function grade(){const c=compare,l=current.l,on=$('auto').classList.contains('on');gl.uniform1f(U.style,c?0:fx.style);
+gl.uniform3fv(U.wb,est.wb);gl.uniform1f(U.lo,est.lo);gl.uniform1f(U.hi,est.hi);gl.uniform1f(U.gam,est.gam);
+const sm=smartLook()&&!c;gl.uniform1f(U.amt,c?0:Math.max(on?$('amount').value/100:0,sm?plan.amt/100:0));
+const m=mode==='pro'&&!c?pro:PRO0;[['ev',m.ev],['shd',m.shd+(sm?plan.shd:0)],['hil',m.hil+(sm?plan.hil:0)],['shp',m.shp],['sat',(c?1:l[1])*m.sat],['con',(c?1:l[2])*m.con],['warm',(c?0:l[3])+m.warm],['tint',(c?0:l[4])+m.tint],['fade',c?0:l[5]],['toneAmt',!c&&current.t?.22:0],['vig',c?0:current.f[1]],['grain',c?0:current.f[2]]].forEach(([k,v])=>gl.uniform1f(U[k],v));
+gl.uniform3fv(U.tone,current.t||[0,0,0]);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+let hasResult=false,resume=false;
+function show(c,label){hasResult=label!=='Sample scene';resume=false;if(xp&&c!==xp.result)closeAdjust();source=c;resetAI();analyse(c);$('tag').textContent=label;draw();refreshStill()}
+/* Pipeline: background, then colour and style (GPU), then face and festival overlays */
+function process(frame,t){upload(compare?frame:fx.bg?withBackground(frame,t):mode==='portrait'?portrait(frame):frame);grade()}
+function present(w,h,t){if(out.width!==cv.width||out.height!==cv.height){out.width=cv.width;out.height=cv.height}octx.drawImage(cv,0,0);if(compare)return;if(fx.face)drawFace(octx,out.width,out.height,t);if(mode==='double'&&layer)drawLayer(octx,out.width,out.height);if(fx.fest)drawFestival(octx,out.width,out.height,t,fx.fest)}
+
+/* Multi-frame merge: align by shift, skip pixels that moved */
+function merge(frames){const base=frames[0],w=base.width,h=base.height,ctx=base.getContext('2d'),A=ctx.getImageData(0,0,w,h),a=A.data;
+const sum=new Float32Array(w*h*3),wt=new Uint8Array(w*h).fill(1);for(let i=0,j=0;i<a.length;i+=4,j+=3){sum[j]=a[i];sum[j+1]=a[i+1];sum[j+2]=a[i+2]}
+const sw=320,k=w/sw,sh=Math.round(h/k),t=document.createElement('canvas');t.width=sw;t.height=sh;const tx=t.getContext('2d',{willReadFrequently:true});
+const small=c=>{tx.drawImage(c,0,0,sw,sh);return tx.getImageData(0,0,sw,sh).data};const s0=small(base);
+for(const f of frames.slice(1)){const s=small(f);let best=1e18,bx=0,by=0;
+for(let dy=-8;dy<=8;dy++)for(let dx=-8;dx<=8;dx++){let e=0;for(let y=8;y<sh-8;y+=3)for(let x=8;x<sw-8;x+=3)e+=Math.abs(s0[(y*sw+x)*4+1]-s[((y+dy)*sw+x+dx)*4+1]);if(e<best){best=e;bx=dx;by=dy}}
+const ox=Math.round(bx*k),oy=Math.round(by*k),b=f.getContext('2d').getImageData(0,0,w,h).data;
+for(let y=Math.max(0,-oy);y<Math.min(h,h-oy);y++)for(let x=Math.max(0,-ox);x<Math.min(w,w-ox);x++){const p=y*w+x,i=p*4,q=((y+oy)*w+x+ox)*4;
+if(Math.abs(a[i]-b[q])+Math.abs(a[i+1]-b[q+1])+Math.abs(a[i+2]-b[q+2])<60){sum[p*3]+=b[q];sum[p*3+1]+=b[q+1];sum[p*3+2]+=b[q+2];wt[p]++}}}
+for(let p=0;p<w*h;p++){a[p*4]=sum[p*3]/wt[p];a[p*4+1]=sum[p*3+1]/wt[p];a[p*4+2]=sum[p*3+2]/wt[p]}ctx.putImageData(A,0,0);return base}
+function toCanvas(s,w,h,W,H){const k=Math.min(1,maxSide/Math.max(w,h)),c=document.createElement('canvas');c.width=W||Math.round(w*k);c.height=H||Math.round(h*k);c.getContext('2d').drawImage(s,0,0,c.width,c.height);return c}
+
+/* Inputs */
+const load=f=>new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{URL.revokeObjectURL(u);ok(i)};i.onerror=no;i.src=u});
+async function files(e){const fs=[...e.target.files].slice(0,8);e.target.value='';if(!fs.length)return;stop();resetBright();setZoom(1);$('status').textContent='Processing…';
+try{const first=await load(fs[0]),base=toCanvas(first,first.width,first.height),frames=[base];let skipped=0;
+for(const f of fs.slice(1)){const i=await load(f);if(i.width===first.width&&i.height===first.height)frames.push(toCanvas(i,0,0,base.width,base.height));else skipped++}
+await new Promise(r=>setTimeout(r,30));show(frames.length>1?merge(frames):base,'Your photo');
+$('status').textContent=(frames.length>1?frames.length+' shots merged. ':'')+(skipped?skipped+' skipped (different size). ':'')+base.width+' × '+base.height+'. Hold the picture to compare.'}
+catch(_){$('status').textContent='That photo could not be opened. Try a JPEG or PNG.'}}
+$('cam').onchange=$('pick').onchange=files;
+let stream=null,facing='environment',raf=0,busy=false;const video=document.createElement('video');video.muted=true;video.playsInline=true;video.setAttribute('playsinline','');video.setAttribute('aria-hidden','true');video.id='vid';$('view').prepend(video);
+/* iPhones have a tighter canvas memory limit, so capture fewer frames there */
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),SHOTS=IOS?4:6;
+const free=c=>{c.width=c.height=0};
+function stop(){closeReview();haltRing();hideLevel();$('mguide').hidden=true;$('scene').hidden=true;hideFocus();dropLock();cancelCount();if(rec)endRec(false);stream&&stream.getTracks().forEach(t=>t.stop());stream=null;ready=null;$('proHard').replaceChildren();if($('tag').textContent==='Live')$('tag').textContent='Camera off';surface(false);draw();$('info').textContent='Update 10';$('flip').hidden=true;$('live').textContent='Start live camera';$('shoot').textContent='Save photo'}
+/* The preview stays light so it runs smoothly. Photos are taken separately at higher resolution. */
+const previewSize=()=>$('quality').value==='fast'?{width:{ideal:1280},height:{ideal:720}}:{width:{ideal:1920},height:{ideal:1080}};
+async function start(){stop();closeAdjust();try{stream=await openCamera();resetBright();startedAt=performance.now();video.srcObject=stream;await video.play();autoHardware();resume=false;hasResult=false;seen=-1;probeLight().then(()=>{if(flash!=='off'&&!flashChoices().includes(flash)){flash='off';showFlash()}else if(flash==='torch')setTorch(true)});
+resetAI();frames=0;$('tag').textContent='Live';$('flip').hidden=false;$('live').textContent='Stop camera';$('shoot').textContent='Capture and save';$('status').textContent=mode==='moon'?'Moon mode. Find the moon, tap it, then zoom in. Filters and flash are paused.':'Camera on. Tap the picture to focus and set brightness.';hardware();ensure();listLenses();setTimeout(report,1500);resetSmart();manualShutter=false;$('ashutter').value='auto';if(action)armAction();if(mode==='moon')armMoon()}
+catch(_){stop();if(action)endAction();if(!source&&gl)show(sample(),'Sample scene');$('status').textContent='Live camera is not available here. Use "Take photo" to open your phone camera instead.'}}
+$('live').onclick=()=>{if(stream){stop();resetBright()}else start()};
+$('flip').onclick=()=>{if(mode==='moon')setMode('photo');lensId='';$('lens').value='';facing=facing==='environment'?'user':'environment';start()};
+$('auto').onclick=()=>{const on=$('auto').classList.toggle('on');$('auto').setAttribute('aria-pressed',on);draw()};
+$('amount').oninput=draw;
+$('quality').onchange=()=>{if(stream)start()};
+/* Show the GPU picture directly when nothing has to be drawn on top of it */
+let shown='',zoomCss='';
+function surface(kind){const k=kind===true?'gl':kind===false?'out':kind;if(k===shown)return;shown=k;cv.hidden=k!=='gl';out.hidden=k!=='out';video.classList.toggle('live',k==='video')}
+/* True when the picture needs no processing, so the camera video can be shown as it is */
+const plain=()=>!!stream&&!smartLook()&&!$('auto').classList.contains('on')&&current===all[0]&&!fx.style&&!fx.bg&&!fx.face&&!fx.fest&&mode!=='portrait'&&!(mode==='double'&&layer)&&(mode!=='pro'||Object.keys(PRO0).every(k=>pro[k]===PRO0[k]))&&(zoom===1||$('fill').checked);
+function zoomVideo(z){const x=mirrored()?-z:z,css=x!==1?'scale('+x+','+z+')':'';if(css!==zoomCss){zoomCss=css;video.style.transform=css}}
+
+/* ---------- Taking a photo ---------- */
+/* Temporarily changes the video size, for features that build a picture from video frames */
+async function resize(size){const t=track();if(!t)return false;try{await t.applyConstraints({...size,frameRate:{ideal:30}});await new Promise(r=>setTimeout(r,600));if(flash==='torch')await setTorch(true);if(focusLocked)await holdFocus();await keepBright();await moonKeep();return true}catch(_){return false}}
+const FULLHD={width:{ideal:1920},height:{ideal:1080}};
+async function takeStill(){await probeLight();const t=track(),wanted={off:'off',auto:'auto',on:'flash'}[flash],native=!!wanted&&light.modes.includes(wanted);
+return withLight(native,()=>grabStill(t,native?{fillLightMode:wanted}:{}))}
+async function grabStill(t,lamp){
+if(window.ImageCapture&&t){try{const ic=new ImageCapture(t),caps=await within(ic.getPhotoCapabilities(),3000).catch(()=>null);
+const big=caps&&caps.imageWidth&&caps.imageWidth.max?{imageWidth:caps.imageWidth.max,imageHeight:caps.imageHeight.max}:{};
+const blob=await within(ic.takePhoto({...big,...lamp}),8000).catch(()=>within(ic.takePhoto(lamp),8000));
+const image=await createImageBitmap(blob,{imageOrientation:'from-image'});
+/* In HD, if photo mode gives a small picture, see whether the video feed can do better */
+if(prefs.hd&&flash==='off'&&Math.max(image.width,image.height)<2500){const frame=await bigFrame(t);if(frame.w*frame.h>image.width*image.height){image.close();return frame}free(frame.image)}
+return{image,blob,w:image.width,h:image.height,from:'camera photo mode'}}catch(_){}}
+return bigFrame(t)}
+/* No photo mode (or it was too small): ask for a larger video frame for a moment */
+async function bigFrame(t){
+let raised=false;try{await t.applyConstraints({width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:30}});raised=true;await keepBright();await new Promise(r=>setTimeout(r,700))}catch(_){}
+const image=toCanvas(video,video.videoWidth,video.videoHeight);if(raised)t.applyConstraints({...previewSize(),frameRate:{ideal:30}}).then(async()=>{if(flash==='torch')await setTorch(true);await keepBright()}).catch(()=>{});
+return{image,blob:null,w:image.width,h:image.height,from:'video frame'}}
+const untouched=()=>!smartLook()&&softGain()===1&&zoom===1&&!$('auto').classList.contains('on')&&current===all[0]&&!fx.style&&!fx.bg&&!fx.face&&!fx.fest&&(mode==='photo'||mode==='long'||(mode==='pro'&&Object.keys(PRO0).every(k=>pro[k]===PRO0[k]))||(mode==='double'&&!layer));
+async function capturePhoto(){const single=fx.bg||fx.face||mode==='portrait',stacking=$('stack').checked&&!single;let shot,original=null,from;
+if(stacking){$('status').textContent='Capturing '+SHOTS+' frames. Hold very still…';await resize(FULLHD);const fr=[];await probeLight();await withLight(false,async()=>{if(flash==='torch')await setTorch(true);for(let i=0;i<SHOTS;i++){const full=toCanvas(video,video.videoWidth,video.videoHeight),cut_=cropped(full);if(cut_!==full)free(full);const part=mirrored()?flipped(cut_):cut_;fr.push(part);await new Promise(r=>setTimeout(r,70))}});resize(previewSize());shot=merge(fr);fr.slice(1).forEach(free);from=SHOTS+' stacked video frames'}
+else{$('status').textContent='Taking photo. Hold still…';const s=await takeStill();from=s.from;
+if(s.blob&&prefs.hd&&!mirrored()&&untouched())original=s.blob;
+const k=Math.min(1,(prefs.hd?maxSide:1920)/Math.max(s.w,s.h));let full=canvas(Math.round(s.w*k),Math.round(s.h*k));full.getContext('2d').drawImage(s.image,0,0,full.width,full.height);if(s.image.close)s.image.close();else free(s.image);if(mirrored())full=flipped(full);
+shot=cropped(full);if(shot!==full)free(full);
+if(original){surface(false);out.width=shot.width;out.height=shot.height;octx.drawImage(shot,0,0);free(shot);return{blob:original,size:s.w+' × '+s.h,from:from+', saved exactly as the camera made it'}}}
+if(single)await runAI(shot);const t=performance.now()/1000;process(shot,t);surface(false);present(shot.width,shot.height,t);free(shot);const blob=await blobOf();return{blob,size:out.width+' × '+out.height,from}}
+
+/* Gestures: tap to focus, hold to compare, pinch to zoom, drag to place */
+let dragging=null,pinch=null,press=null,holdTimer=0;const touches=new Map();
+const spread=()=>{const[a,b]=[...touches.values()];return Math.hypot(a[0]-b[0],a[1]-b[1])};
+const place=e=>{const r=out.getBoundingClientRect(),k=(out.classList.contains('fill')?Math.max:Math.min)(r.width/out.width,r.height/out.height),w=out.width*k,h=out.height*k;
+dragging.x=Math.min(1,Math.max(0,(e.clientX-r.left-(r.width-w)/2)/w));dragging.y=Math.min(1,Math.max(0,(e.clientY-r.top-(r.height-h)/2)/h));draw()};
+const endPress=()=>{clearTimeout(holdTimer);press=null};
+const view=$('view');view.onpointerdown=e=>{touches.set(e.pointerId,[e.clientX,e.clientY]);view.setPointerCapture(e.pointerId);
+if(touches.size===2){endPress();pinch={d:spread()||1,z:zoomNow()};dragging=null;compare=false;draw();return}
+if(fx.face&&ai.face.state==='off')dragging=manual;else if(mode==='portrait'&&!fx.bg&&ai.seg.state==='off')dragging=focus;
+if(dragging){place(e);return}
+press={x:e.clientX,y:e.clientY};holdTimer=setTimeout(()=>{if(press){press=null;compare=true;draw()}},350)};
+view.onpointermove=e=>{if(!touches.has(e.pointerId))return;touches.set(e.pointerId,[e.clientX,e.clientY]);if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)endPress();if(pinch&&touches.size===2)userZoom(pinch.z*spread()/pinch.d);else if(dragging)place(e)};
+view.addEventListener('pointerup',e=>{if(press){endPress();tapFocus(e.clientX,e.clientY)}});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>view.addEventListener(n,e=>{touches.delete(e.pointerId);if(touches.size<2)pinch=null;dragging=null;if(n!=='lostpointercapture')endPress();if(compare){compare=false;draw()}}));view.oncontextmenu=e=>e.preventDefault();
+
+/* Save */
+let dl=null;if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>dl=d);
+/* In-app brightness is added to saved pictures so they match the preview */
+function brightened(c){const g=softGain();if(g===1)return c;const n=canvas(c.width,c.height),x=n.getContext('2d');x.drawImage(c,0,0);
+if(g>1){x.globalCompositeOperation='lighter';x.globalAlpha=g-1;x.drawImage(c,0,0)}else{const v=Math.round(255*g);x.globalCompositeOperation='multiply';x.fillStyle='rgb('+v+','+v+','+v+')';x.fillRect(0,0,n.width,n.height)}return n}
+const blobOf=()=>new Promise((r,no)=>{const c=brightened(out);c.toBlob(b=>{if(c!==out)free(c);b?r(b):no(new Error('encode'))},'image/jpeg',prefs.hd?.97:.88)});
+let ready=null;
+async function save(blob){const name='clearshot-'+Date.now()+'.jpg';
+if(dl){await dl.save({filename:name,data:blob});return}
+if(window.claude)throw new Error('nosave');
+/* iPhone web apps cannot write to Photos silently, so use the share sheet */
+if(IOS){const file=new File([blob],name,{type:'image/jpeg'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}
+const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+let thumbUrl='',thumbTimer=0;
+function showThumb(blob){URL.revokeObjectURL(thumbUrl);thumbUrl=URL.createObjectURL(blob);$('thumb').src=thumbUrl;$('thumb').hidden=false;clearTimeout(thumbTimer);thumbTimer=setTimeout(()=>$('thumb').hidden=true,3500)}
+const autoSaving=()=>$('autosave').checked&&!IOS;
+$('shoot').onclick=async()=>{if(busy||!gl)return;busy=true;$('shoot').disabled=true;
+try{if(ready){const b=ready;await save(b);ready=null;seen=-1;showThumb(b);$('status').textContent='Photo saved.';draw()}else if(stream){const p=await capturePhoto();ready=p.blob;
+if(autoSaving()){try{await save(p.blob);ready=null;seen=-1;showThumb(p.blob);$('status').textContent='Saved to your phone: '+p.size+' ('+p.from+'). Check Downloads.';draw()}catch(_){$('status').textContent='Not saved yet. Tap the round button to save, or Discard.'}}
+else $('status').textContent='Photo ready: '+p.size+' ('+p.from+'). '+(IOS?'Tap the round button, then choose "Save Image".':'Tap the round button to save, or Discard.')}
+else{const b=await blobOf();await save(b);$('status').textContent='Done.'}}
+catch(e){$('status').textContent=e&&(e.code==='declined'||e.name==='AbortError')?'Save cancelled.':stream&&!ready?'The photo could not be taken. Stop the camera, start it again and retry.':'Saving is not available in this view. Open the app in your browser.'}
+busy=false;$('shoot').disabled=false;$('shoot').textContent=ready?'Save captured photo':stream?'Capture and save':'Save photo';if(stream&&ready)$('shoot').textContent='Save captured photo'};
+
+/* ---------- Live effects ---------- */
+const fx={style:0,bg:null,face:null,fest:null};
+const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const pool={};const reuse=(key,w,h)=>{const c=pool[key]||(pool[key]=canvas(1,1));c.width=w;c.height=h;return c};
+
+/* On-device AI (MediaPipe): person cut-out and face tracking. Not available inside the preview page. */
+const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/';
+const ai={seg:{pkg:'selfie_segmentation@0.1.1675465747',js:'selfie_segmentation.js',cls:'SelfieSegmentation',opts:{modelSelection:1}},face:{pkg:'face_detection@0.4.1646425229',js:'face_detection.js',cls:'FaceDetection',opts:{model:'short',minDetectionConfidence:.5}}};
+Object.values(ai).forEach(m=>{m.state=window.claude?'off':'idle';m.busy=false});
+let mask=null,tracked=null;const manual={x:.5,y:.42,d:.17};
+const within=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),ms))]);
+function loadModel(k){const m=ai[k];if(m.state==='off')return Promise.resolve(false);if(m.job)return m.job;m.state='loading';note();
+return m.job=within((async()=>{await new Promise((ok,no)=>{const s=document.createElement('script');s.src=CDN+m.pkg+'/'+m.js;s.crossOrigin='anonymous';s.onload=ok;s.onerror=no;document.head.append(s)});
+m.api=new window[m.cls]({locateFile:f=>CDN+m.pkg+'/'+f});m.api.setOptions(m.opts);m.api.onResults(r=>m.last=r);await m.api.initialize()})(),20000)
+.then(()=>{m.state='ready';note();return true},()=>{m.state='off';note();draw();return false})}
+async function infer(k,frame){const m=ai[k];if(!await loadModel(k))return;while(m.busy)await new Promise(r=>setTimeout(r,20));m.busy=true;const g=gen;
+try{const small=Math.min(1,512/Math.max(frame.width,frame.height)),copy=reuse('in_'+k,Math.round(frame.width*small),Math.round(frame.height*small));copy.getContext('2d').drawImage(frame,0,0,copy.width,copy.height);await within(m.api.send({image:copy}),8000);if(g!==gen)return;const r=m.last;
+if(k==='seg'){const c=reuse('aimask',r.segmentationMask.width,r.segmentationMask.height);c.getContext('2d').drawImage(r.segmentationMask,0,0);mask=c}
+else{const d=r.detections&&r.detections[0];if(d){const [a,b]=[d.landmarks[0],d.landmarks[1]].sort((p,q)=>p.x-q.x),dx=(b.x-a.x)*frame.width,dy=(b.y-a.y)*frame.height;tracked={x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(dx,dy)/Math.min(frame.width,frame.height),a:Math.atan2(dy,dx)}}else tracked=null}
+draw()}catch(_){m.state='off';note();draw()}finally{m.busy=false}}
+const needSeg=()=>!!fx.bg||mode==='portrait';
+const runAI=frame=>Promise.all([needSeg()&&infer('seg',frame),fx.face&&infer('face',frame)]);
+function resetAI(){gen++;mask=null;tracked=null}
+function refreshStill(){if(!stream&&source)runAI(cropped(source))}
+
+/* Without AI: cut out a plain wall by its colour */
+function wallMask(frame){const w=240,h=Math.max(1,Math.round(w*frame.height/frame.width)),c=reuse('wall',w,h),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(frame,0,0,w,h);const d=x.getImageData(0,0,w,h),p=d.data,s=[[],[],[]];
+for(let y=0;y<h/2;y+=2)for(let i=0;i<w;i+=2)if(y<h*.1||i<w*.08||i>w*.92)for(let n=0;n<3;n++)s[n].push(p[(y*w+i)*4+n]);
+const key=s.map(a=>a.sort((a,b)=>a-b)[a.length>>1]),tol=+$('tol').value;
+for(let i=0;i<p.length;i+=4){const dist=Math.hypot(p[i]-key[0],p[i+1]-key[1],p[i+2]-key[2]);p[i+3]=Math.max(0,Math.min(255,(dist-tol)*10))}x.putImageData(d,0,0);return c}
+let comp=canvas(1,1),person=canvas(1,1),myBg=null;
+function withBackground(frame,t){const w=frame.width,h=frame.height,m=ai.seg.state==='off'?wallMask(frame):mask;if(!m)return frame;
+for(const c of[comp,person])if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+const p=person.getContext('2d');p.globalCompositeOperation='source-over';p.clearRect(0,0,w,h);p.drawImage(m,0,0,w,h);p.globalCompositeOperation='source-in';p.drawImage(frame,0,0,w,h);
+const x=comp.getContext('2d');drawBackground(x,w,h,t,fx.bg);x.drawImage(person,0,0);return comp}
+
+/* Drawing helpers */
+function shape(x,pts,fill){x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.fillStyle=fill;x.fill()}
+function oval(x,cx,cy,rx,ry,fill,rot){x.beginPath();x.ellipse(cx,cy,Math.abs(rx),Math.abs(ry),rot||0,0,7);x.fillStyle=fill;x.fill()}
+const rnd=i=>{const v=Math.sin(i*91.7+13.1)*43758.5453;return v-Math.floor(v)};
+function sky(x,w,h,stops){const g=x.createLinearGradient(0,0,0,h);stops.forEach((c,i)=>g.addColorStop(i/(stops.length-1),c));x.fillStyle=g;x.fillRect(0,0,w,h)}
+function waves(x,w,h,t,top,cols){cols.forEach((c,n)=>{const y=h*(top+n*(1-top)/cols.length),pts=[[0,h]];for(let i=0;i<=40;i++)pts.push([w*i/40,y+Math.sin(i*.6+t*(1.4+n*.3)+n*2)*h*.012]);pts.push([w,h]);shape(x,pts,c)})}
+
+const BG={
+'Ocean':(x,w,h,t)=>{sky(x,w,h,['#3f8fd8','#bfe6ff']);oval(x,w*.78,h*.18,h*.07,h*.07,'#fff3b0');waves(x,w,h,t,.5,['#2a86b8','#17709f','#0e5a86','#08436a','#06304f'])},
+'Beach':(x,w,h,t)=>{sky(x,w,h,['#62b6f0','#d9f4ff']);waves(x,w,h,t,.48,['#35a7c4','#52c2cf']);shape(x,[[0,h*.74],[w,h*.68],[w,h],[0,h]],'#e8cf94');x.fillStyle='#7a4e25';x.fillRect(w*.1,h*.3,w*.025,h*.5);for(let i=0;i<6;i++)oval(x,w*.11+Math.cos(i*1.05)*w*.09,h*.3+Math.sin(i*1.05)*h*.04,w*.1,h*.018,'#1f7a3d',i*1.05*.5)},
+'Sunset':(x,w,h,t)=>{sky(x,w,h,['#2b1b5a','#c2417a','#ff9a47','#ffd27a']);oval(x,w*.5,h*.62,h*.12,h*.12,'#ffe29a');waves(x,w,h,t,.64,['#7a3566','#57265a','#36184a'])},
+'Snow mountains':(x,w,h,t)=>{sky(x,w,h,['#5d83b5','#dce9f6']);for(const[a,b,c]of[[.2,.3,'#6e82a3'],[.75,.24,'#5a6f92'],[.48,.42,'#7f93b0']]){shape(x,[[w*(a-.45),h*.8],[w*a,h*b],[w*(a+.45),h*.8]],c);shape(x,[[w*(a-.11),h*(b+(.8-b)*.25)],[w*a,h*b],[w*(a+.11),h*(b+(.8-b)*.25)]],'#fff')}x.fillStyle='#edf4fb';x.fillRect(0,h*.78,w,h*.22);falling(x,w,h,t,60,'#fff')},
+'Space':(x,w,h,t)=>{sky(x,w,h,['#04030f','#16103a','#05040f']);for(let i=0;i<180;i++)oval(x,rnd(i)*w,rnd(i+500)*h,w*.0025*(.4+rnd(i+9)+.3*Math.sin(t*3+i)),w*.0025,'#fff');oval(x,w*.8,h*.22,h*.1,h*.1,'#c9774e');x.strokeStyle='#e8c9a0';x.lineWidth=h*.012;x.beginPath();x.ellipse(w*.8,h*.22,h*.18,h*.04,-.3,0,7);x.stroke()},
+'City night':(x,w,h,t)=>{sky(x,w,h,['#0b1030','#3a2a62','#a3557a']);for(let i=0;i<12;i++){const bx=w*i/12,bh=h*(.25+rnd(i)*.4);x.fillStyle='#12142b';x.fillRect(bx,h-bh,w/12+1,bh);x.fillStyle='#ffd76a';for(let r=0;r<9;r++)for(let c=0;c<3;c++)if(rnd(i*40+r*3+c)>.55)x.fillRect(bx+w/12*(.15+c*.28),h-bh+h*.03+r*h*.055,w/80,h*.022)}},
+'Flower garden':(x,w,h,t)=>{sky(x,w,h,['#9fd6ff','#e9f8ff']);x.fillStyle='#4e9b45';x.fillRect(0,h*.6,w,h*.4);for(let i=0;i<110;i++){const fx_=rnd(i)*w,fy=h*(.62+rnd(i+77)*.38),r=h*.008*(1+rnd(i+3)),sx=Math.sin(t+i)*r*.3;for(let p=0;p<5;p++)oval(x,fx_+sx+Math.cos(p*1.256)*r,fy+Math.sin(p*1.256)*r,r*.8,r*.8,['#ff6f91','#fff','#ffb627','#b985ff'][i%4]);oval(x,fx_+sx,fy,r*.55,r*.55,'#ffe45e')}},
+'My image':(x,w,h)=>{if(!myBg){sky(x,w,h,['#444','#222']);return}const k=Math.max(w/myBg.width,h/myBg.height);x.drawImage(myBg,(w-myBg.width*k)/2,(h-myBg.height*k)/2,myBg.width*k,myBg.height*k)}};
+const drawBackground=(x,w,h,t,name)=>BG[name](x,w,h,t);
+function falling(x,w,h,t,n,col){for(let i=0;i<n;i++)oval(x,(rnd(i)*w+Math.sin(t+i)*w*.02),((rnd(i+31)+t*(.04+rnd(i+7)*.06))%1)*h,w*.004*(1+rnd(i+2)),w*.004*(1+rnd(i+2)),col)}
+
+/* Face filters, drawn in units of the distance between the eyes. (0,0) is between the eyes. */
+function whiskers(x,col){x.strokeStyle=col;x.lineWidth=.035;for(const s of[-1,1])for(const k of[-.18,0,.18]){x.beginPath();x.moveTo(s*.35,.75+k*.5);x.lineTo(s*1.55,.65+k*1.6);x.stroke()}}
+function ears(x,col,inner){for(const s of[-1,1]){shape(x,[[s*.35,-1.05],[s*1.35,-2],[s*1.4,-.65]],col);shape(x,[[s*.62,-1.1],[s*1.2,-1.65],[s*1.22,-.9]],inner)}}
+const FACE={
+'Dog':x=>{for(const s of[-1,1]){oval(x,s*1.35,-.55,.42,.95,'#8a5a2b',-s*.35);oval(x,s*1.38,-.45,.22,.65,'#b98250',-s*.35)}oval(x,0,.68,.34,.24,'#241610');oval(x,-.1,.6,.09,.05,'#fff8');oval(x,0,1.55,.28,.45,'#f2758f');x.strokeStyle='#c24a66';x.lineWidth=.04;x.beginPath();x.moveTo(0,1.3);x.lineTo(0,1.85);x.stroke()},
+'Cat':x=>{ears(x,'#e79a45','#ffc2c9');shape(x,[[-.2,.55],[.2,.55],[0,.78]],'#ef7f96');whiskers(x,'#fff')},
+'Fish':(x,t)=>{for(const s of[-1,1]){const f=Math.sin(t*5)*.15;shape(x,[[s*1.15,.2],[s*2.2,-.55+f],[s*1.9,.35],[s*2.25,1.1-f]],'#ff9a3cdd');oval(x,s*.5,0,.43,.43,'#fff');oval(x,s*.5,0,.2,.2,'#10131a');oval(x,s*.43,-.08,.07,.07,'#fff');x.strokeStyle='#ffd27acc';x.lineWidth=.05;for(let r=0;r<3;r++)for(let c=0;c<2;c++){x.beginPath();x.arc(s*(.75+c*.32),.65+r*.27,.18,.2,2.9);x.stroke()}}shape(x,[[-.65,-1],[0,-2.1],[.65,-1]],'#ff7a2fdd');oval(x,0,1.15,.42,.3,'#ff6b81');oval(x,0,1.15,.2,.14,'#5a1626');for(let i=0;i<6;i++){const u=(t*.35+i/6)%1;x.strokeStyle='#d8f6ff';x.lineWidth=.045;x.beginPath();x.arc(1+u*.8+Math.sin(u*9)*.15,1.1-u*3,.08+u*.14,0,7);x.stroke()}},
+'Bunny':x=>{for(const s of[-1,1]){oval(x,s*.6,-1.85,.32,1,'#f4f1ee',s*.2);oval(x,s*.6,-1.85,.15,.75,'#ffb7c5',s*.2)}oval(x,0,.65,.17,.12,'#f58aa0');whiskers(x,'#eee');x.fillStyle='#fff';x.fillRect(-.22,1.12,.2,.3);x.fillRect(.02,1.12,.2,.3)},
+'Panda':x=>{for(const s of[-1,1]){oval(x,s*1.15,-1.25,.5,.5,'#15171a');x.strokeStyle='#15171a';x.lineWidth=.27;x.beginPath();x.ellipse(s*.52,.04,.42,.5,s*.4,0,7);x.stroke()}oval(x,0,.68,.27,.18,'#15171a')},
+'Tiger':x=>{ears(x,'#ee8a1d','#fff0d8');for(const s of[-1,1])for(const k of[0,1,2]){shape(x,[[s*1.4,-.3+k*.4],[s*.8,-.15+k*.4],[s*1.4,-.1+k*.4]],'#1b120a');shape(x,[[s*(.12+k*.25),-1.3],[s*(.2+k*.2),-.75],[s*(.25+k*.25),-1.3]],'#1b120a')}shape(x,[[-.28,.55],[.28,.55],[0,.82]],'#3a2015');whiskers(x,'#fff')}};
+function drawFace(x,w,h,t){const live=ai.face.state!=='off',f=live?tracked:manual;if(!f)return;const d=f.d*Math.min(w,h);x.save();x.translate(f.x*w,f.y*h);x.rotate(f.a||0);x.scale(d,d);FACE[fx.face](x,t);x.restore()}
+
+/* Festival frames: [greeting, colour 1, colour 2, floating symbols, effect] */
+const FEST={
+'Christmas':['Merry Christmas','#b3122e','#0f6b3a',['🎄','🎁','⭐'],'snow'],
+'Diwali':['Happy Diwali','#7a1f5c','#ff9d00',['✨','🏮'],'diya'],
+'Holi':['Happy Holi','#e91e8c','#00a8e8',['🎨','🌸'],'colour'],
+'Eid':['Eid Mubarak','#0d5c4a','#d9b44a',['🌙','⭐','🏮'],''],
+'New Year':['Happy New Year','#16205c','#f2c14e',['🎉','🥂'],'fire'],
+'Lunar New Year':['Happy Lunar New Year','#a80f16','#f6c445',['🏮','🧧'],'fire'],
+'Halloween':['Happy Halloween','#2a123f','#ff7a00',['🎃','🦇','👻'],''],
+'Easter':['Happy Easter','#7b5ec9','#ffd86b',['🥚','🐣','🌷'],''],
+'Hanukkah':['Happy Hanukkah','#123a8c','#bcd3ff',['🕎','✨'],''],
+'Navratri':['Happy Navratri','#b3005e','#ffb000',['🌺','🪔'],''],
+'Dussehra':['Happy Dussehra','#8c1c13','#ffb627',['🏹','🌼'],'fire'],
+'Ganesh Chaturthi':['Happy Ganesh Chaturthi','#a8320a','#ffcf33',['🌺','🌼','🪔'],''],
+'Janmashtami':['Happy Janmashtami','#143d7a','#ffd24d',['🦚','🪈','🌼'],''],
+'Raksha Bandhan':['Happy Raksha Bandhan','#8f1d4f','#ffc857',['🌼','🎁','✨'],''],
+'Onam':['Happy Onam','#146b3a','#f4c430',['🌼','🌺','🛶'],''],
+'Pongal / Sankranti':['Happy Pongal & Sankranti','#b35900','#2e8b57',['🪁','🌾','☀️'],''],
+'Vaisakhi':['Happy Vaisakhi','#c25700','#f6d02f',['🌾','🥁','🌼'],''],
+'Thanksgiving':['Happy Thanksgiving','#7a3b12','#e6a23c',['🍁','🥧','🍂'],''],
+'Bonfire Night':['Happy Bonfire Night','#10132e','#ff6a00',['🔥','✨'],'fire'],
+'Valentine’s Day':['Happy Valentine’s Day','#a3123f','#ff8fab',['❤️','🌹','💕'],'']};
+function drawFestival(x,w,h,t,name){const[text,c1,c2,sym,eff]=FEST[name],u=Math.min(w,h);x.save();
+if(eff==='snow')falling(x,w,h,t,90,'#fff');
+if(eff==='fire')for(let i=0;i<4;i++){const q=(t*.5+i*.27)%1,cx=w*(.15+rnd(i+Math.floor(t*.5+i*.27))*.7),cy=h*(.12+rnd(i+4)*.22);x.globalAlpha=1-q;for(let k=0;k<18;k++){const a=k*.349;oval(x,cx+Math.cos(a)*u*.18*q,cy+Math.sin(a)*u*.18*q+q*q*u*.05,u*.007,u*.007,[c2,'#fff','#ff5fa2','#67e8f9'][i])}x.globalAlpha=1}
+if(eff==='colour')for(let i=0;i<26;i++){const left=i%2,cx=(left?rnd(i)*.22:1-rnd(i)*.22)*w,cy=rnd(i+8)*h;x.globalAlpha=.55;for(let k=0;k<12;k++)oval(x,cx+(rnd(i*20+k)-.5)*u*.14,cy+(rnd(i*30+k)-.5)*u*.14,u*.025*rnd(k+i),u*.025*rnd(k+i),['#ff2d95','#ffd000','#00c2ff','#39d353','#8b5cf6'][i%5]);x.globalAlpha=1}
+x.textAlign='center';x.textBaseline='middle';
+for(let i=0;i<14;i++){const side=i%2?.03+rnd(i)*.18:.79+rnd(i)*.18,y=((rnd(i+40)+t*.035)%1)*h;x.font=u*(.045+rnd(i+3)*.025)+'px sans-serif';x.fillStyle='#fff';x.fillText(sym[i%sym.length],side*w,y)}
+const b=u*.025;x.lineWidth=b;x.strokeStyle=c1;x.strokeRect(b/2,b/2,w-b,h-b);x.lineWidth=b*.3;x.strokeStyle=c2;x.strokeRect(b*1.4,b*1.4,w-b*2.8,h-b*2.8);
+for(let i=0;i<=16;i++){const px_=w*(.04+.92*i/16),py=u*.06+Math.sin(i*1.57)*u*.012;x.globalAlpha=.65+.35*Math.sin(t*4+i*2);oval(x,px_,py,u*.012,u*.017,i%2?c2:'#fff4c2');x.globalAlpha=1}
+const bh=u*.12,by=h-bh-b*2;x.fillStyle=c1+'e6';x.fillRect(b*2,by,w-b*4,bh);x.fillStyle='#fff';let fs=bh*.52;x.font='700 '+fs+'px Georgia,serif';const tw=x.measureText(text).width;if(tw>w*.86)x.font='700 '+fs*w*.86/tw+'px Georgia,serif';x.fillText(text,w/2,by+bh/2);
+if(eff==='diya')for(let i=0;i<5;i++){const cx=w*(.12+i*.19),cy=by-u*.045,fl=1+Math.sin(t*9+i*3)*.12;oval(x,cx,cy-u*.04,u*.035*fl,u*.045*fl,'#ffb70055');oval(x,cx,cy-u*.034,u*.012,u*.032*fl,'#ffe066');x.beginPath();x.ellipse(cx,cy,u*.055,u*.035,0,0,Math.PI);x.fillStyle='#b4501e';x.fill();x.fillStyle=c2;x.fillRect(cx-u*.055,cy-u*.006,u*.11,u*.009)}
+x.restore()}
+
+/* Effect menus */
+const STYLES=['Anime','Pencil sketch','Colour pencil','Ink pen','Blue ballpoint','Charcoal','Comic','Cartoon','Bold cartoon','Pastel cartoon','Pop art','Neon outline','Flat poster','Colouring book','Watercolour'];
+/* Live cartoon menu: style number and name */
+const CARTOONS=[[8,'Classic'],[1,'Anime'],[7,'Comic'],[9,'Bold'],[10,'Pastel'],[11,'Pop art'],[12,'Neon'],[13,'Flat poster'],[14,'Colouring book'],[15,'Watercolour']];
+function cartoonChips(){$('chips').replaceChildren(...[[0,'None'],...CARTOONS].map(([id,name])=>{const b=document.createElement('button');b.textContent=name;b.className=fx.style===id?'on':'';b.setAttribute('aria-pressed',fx.style===id);b.onclick=()=>{fx.style=id;menu();draw();if(id&&!stream)start()};return b}))}
+const TABS=[['looks','Looks'],['style','Art styles'],['bg','Backgrounds'],['face','Face filters'],['fest','Festivals']];
+let tab='looks';
+function note(){let s=tab==='cartoon'?'Cartoon effects run live on everything the camera sees. They are drawing effects, not a generative AI redraw.':'';if(tab==='style')s='Art styles are drawing effects that run live. Anime is a cartoon look, not a generative AI redraw.';
+if(tab==='bg'||tab==='face'){const m=ai[tab==='bg'?'seg':'face'],off=m.state==='off';
+if(m.state==='loading')s='Loading the on-device AI. This needs internet the first time.';
+else if(tab==='bg')s=off?'AI person cut-out is not available here. This works with a plain wall behind you, in a colour different from your clothes and skin.':'AI cuts out the person and replaces what is behind them.';
+else s=off?'AI face tracking is not available here. Drag on the picture to place the filter, then set its size.':'AI face tracking follows one face. Face the camera.'}
+if(tab==='fest')s='Pick a festival frame. It combines with any other effect.';
+if(mode==='portrait')portraitNote();$('note').textContent=s;$('tolRow').hidden=!(tab==='bg'&&ai.seg.state==='off');$('sizeRow').hidden=!(tab==='face'&&ai.face.state==='off');$('bgFile').hidden=tab!=='bg'}
+function menu(){const toonOn=CARTOONS.some(c=>c[0]===fx.style);$('toon').textContent=toonOn?'Cartoon ✓':'Live cartoon';
+if(tab==='cartoon'){$('pLooks').hidden=true;$('pFx').hidden=false;cartoonChips();note();return}$('tabs').replaceChildren(...TABS.map(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.className=k===tab?'on':'';b.setAttribute('aria-pressed',k===tab);b.onclick=()=>{tab=k;menu()};return b}));
+$('pLooks').hidden=tab!=='looks';$('pFx').hidden=tab==='looks';
+if(tab!=='looks'){const names=tab==='style'?STYLES.slice(0,8):Object.keys(tab==='bg'?BG:tab==='face'?FACE:FEST);
+$('chips').replaceChildren(...['None',...names].map((n,i)=>{const val=!i?(tab==='style'?0:null):tab==='style'?i:n,b=document.createElement('button');b.textContent=n;const on=fx[tab]===val;b.className=on?'on':'';b.setAttribute('aria-pressed',on);
+b.onclick=()=>{if(val==='My image'&&!myBg){$('bgPick').click();return}fx[tab]=val;menu();draw();if(val&&(tab==='bg'||tab==='face')){if(stream)loadModel(tab==='bg'?'seg':'face');else refreshStill()}};return b}))}note()}
+$('bgPick').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{myBg=await load(f);fx.bg='My image';menu();draw();refreshStill()}catch(_){$('status').textContent='That image could not be opened. Try a JPEG or PNG.'}};
+$('tol').oninput=draw;$('fsize').oninput=()=>{manual.d=$('fsize').value/100;draw()};
+$('clear').onclick=()=>{if(rec)endRec(false);Object.assign(fx,{style:0,bg:null,face:null,fest:null});current=all[0];layer=null;resetPro();setZoom(1);setMode('photo');strip();menu();draw()};
+
+
+/* ---------- Zoom (digital: crops the centre) ---------- */
+let zoom=1,zoomTimer=0;
+function setZoom(z){z=Math.round(Math.min(8,Math.max(1,z))*10)/10;if(z===zoom)return;zoom=z;$('zoom').value=z;$('zval').textContent=z.toFixed(1)+'×';resetAI();draw();clearTimeout(zoomTimer);zoomTimer=setTimeout(refreshStill,250)}
+$('zoom').oninput=()=>userZoom(+$('zoom').value);$('zin').onclick=()=>userZoom(zoomNow()+zoomStep());$('zout').onclick=()=>userZoom(zoomNow()-zoomStep());
+function cropInto(c,src,sw,sh,w,h,flip=false){if(c.width!==w||c.height!==h){c.width=w;c.height=h}const x=c.getContext('2d');x.setTransform(flip?-1:1,0,0,1,flip?w:0,0);x.drawImage(src,(sw-sw/zoom)/2,(sh-sh/zoom)/2,sw/zoom,sh/zoom,0,0,w,h);x.setTransform(1,0,0,1,0,0);return c}
+function flipped(c){const m=canvas(c.width,c.height),x=m.getContext('2d');x.setTransform(-1,0,0,1,c.width,0);x.drawImage(c,0,0);free(c);return m}
+const cropped=s=>zoom===1?s:cropInto(canvas(s.width,s.height),s,s.width,s.height,s.width,s.height);
+
+/* ---------- Portrait ---------- */
+const focus={x:.5,y:.5};let soft=canvas(1,1),cut=canvas(1,1),blurSteps=[];
+function blurFrame(frame){const w=frame.width,h=frame.height,k=1+(+$('blur').value)/100*(Math.max(w,h)/55);let prev=frame,cw=w,ch=h,i=0;const sizes=[];
+const step=(nw,nh)=>{const c=blurSteps[i]||(blurSteps[i]=canvas(1,1));i++;c.width=nw;c.height=nh;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(prev,0,0,nw,nh);prev=c;cw=nw;ch=nh};
+const tw=Math.max(8,Math.round(w/k)),th=Math.max(8,Math.round(h/k));while(cw>tw){sizes.push([cw,ch]);step(Math.max(tw,cw>>1),Math.max(th,ch>>1))}
+for(let n=sizes.length-1;n>0;n--)step(sizes[n][0],sizes[n][1]);
+if(soft.width!==w||soft.height!==h){soft.width=w;soft.height=h}soft.getContext('2d').drawImage(prev,0,0,w,h);return soft}
+function focusMask(frame){const w=240,h=Math.max(1,Math.round(w*frame.height/frame.width)),c=reuse('focus',w,h),x=c.getContext('2d'),r=Math.min(w,h)*$('fradius').value/100;x.translate(focus.x*w,focus.y*h);x.scale(1,1.35);const g=x.createRadialGradient(0,0,r*.65,0,0,r*1.25);g.addColorStop(0,'#000');g.addColorStop(1,'#0000');x.fillStyle=g;x.fillRect(-w*2,-h*2,w*4,h*4);return c}
+function portrait(frame){const m=ai.seg.state==='off'?focusMask(frame):mask;if(!m)return frame;const w=frame.width,h=frame.height;if(cut.width!==w||cut.height!==h){cut.width=w;cut.height=h}
+const p=cut.getContext('2d');p.globalCompositeOperation='source-over';p.clearRect(0,0,w,h);p.drawImage(m,0,0,w,h);p.globalCompositeOperation='source-in';p.drawImage(frame,0,0,w,h);
+const b=blurFrame(frame);b.getContext('2d').drawImage(cut,0,0);return b}
+function portraitNote(){const off=ai.seg.state==='off';$('pnote').textContent=fx.bg?'A background effect is on, so it replaces the blur. Set Backgrounds to None to use Portrait.':ai.seg.state==='loading'?'Loading the on-device AI.':off?'AI person detection is not available here. Drag on the picture to choose the sharp area.':'AI keeps the person sharp and blurs the background.';$('focusRow').hidden=!off}
+$('blur').oninput=$('fradius').oninput=draw;
+
+/* ---------- Pro ---------- */
+const PRO0={ev:0,con:1,shd:0,hil:0,sat:1,warm:0,tint:0,shp:0},pro={...PRO0};
+const PROUI=[['ev','Exposure',-2,2],['con','Contrast',.5,1.5],['shd','Shadows',-.3,.3],['hil','Highlights',-.3,.3],['sat','Saturation',0,2],['warm','Warmth',-.2,.2],['tint','Tint',-.2,.2],['shp','Sharpness',0,1.5]];
+function slider(box,id,label,min,max,step,value,fn){const row=document.createElement('div');row.className='row';const l=document.createElement('label');l.className='dim';l.htmlFor=id;l.textContent=label;const r=document.createElement('input');Object.assign(r,{type:'range',id,min,max,step});r.value=value;r.oninput=()=>fn(+r.value);row.append(l,r);box.append(row)}
+function resetPro(){Object.assign(pro,PRO0);$('proSoft').replaceChildren();PROUI.forEach(([k,l,a,b])=>slider($('proSoft'),'pro_'+k,l,a,b,.01,pro[k],v=>{pro[k]=v;draw()}));draw()}
+$('proReset').onclick=()=>{resetPro();if(stream){autoHardware();hardware()}};
+/* Real camera controls, shown only when the phone and browser report them */
+const HARD=[['iso','Camera ISO',{exposureMode:'manual'}],['exposureTime','Shutter time',{exposureMode:'manual'}],['exposureCompensation','Camera EV',{}],['focusDistance','Manual focus',{focusMode:'manual'}],['colorTemperature','White balance',{whiteBalanceMode:'manual'}]];
+const track=()=>stream&&stream.getVideoTracks()[0];
+const apply=o=>{const t=track();if(t)t.applyConstraints({advanced:[o]}).catch(()=>{$('status').textContent='This camera did not accept that setting.'})};
+function autoHardware(){const t=track(),c=t&&t.getCapabilities?t.getCapabilities():{},o={};for(const k of['exposureMode','focusMode','whiteBalanceMode'])if(!(k==='exposureMode'&&manualShutter)&&c[k]&&c[k].includes('continuous'))o[k]='continuous';if(Object.keys(o).length)apply(o)}
+function hardware(){const box=$('proHard');box.replaceChildren();const t=track();if(!t)return;const c=t.getCapabilities?t.getCapabilities():{},s=t.getSettings();
+HARD.forEach(([k,l,extra])=>{const r=c[k];if(r&&r.max>r.min)slider(box,'hw_'+k,l,r.min,r.max,r.step||(r.max-r.min)/100,s[k]??r.min,v=>apply({...extra,[k]:v}))});
+if(c.torch){const b=document.createElement('button');let on=false;b.textContent='Torch off';b.onclick=()=>{on=!on;apply({torch:on});b.textContent=on?'Torch on':'Torch off'};box.append(b)}
+if(!box.children.length){const p=document.createElement('p');p.className='dim';p.textContent='This browser does not offer manual ISO, shutter or focus for this camera.';box.append(p)}}
+
+/* ---------- Double exposure ---------- */
+let layer=null;
+function drawLayer(x,w,h){const mixed=$('blend').value;x.save();x.globalCompositeOperation=mixed;x.globalAlpha=$('dalpha').value/100;const k=Math.max(w/layer.width,h/layer.height);x.drawImage(layer,(w-layer.width*k)/2,(h-layer.height*k)/2,layer.width*k,layer.height*k);x.restore()}
+$('grabLayer').onclick=()=>{if(!stream&&!source)return;let c;if(shown==='video'){const full=toCanvas(video,video.videoWidth,video.videoHeight);c=cropped(full);if(mirrored())c=flipped(c)}else{c=canvas(cv.width,cv.height);c.getContext('2d').drawImage(cv,0,0)}layer=c;draw();$('status').textContent='Layer saved. Now frame your second shot or open a photo.'};
+$('dpick').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const i=await load(f);layer=toCanvas(i,i.width,i.height);draw();$('status').textContent='Layer added.'}catch(_){$('status').textContent='That photo could not be opened. Try a JPEG or PNG.'}};
+$('dremove').onclick=()=>{layer=null;draw()};$('blend').onchange=$('dalpha').oninput=draw;
+
+/* ---------- Long exposure: combines many frames ---------- */
+const LNOTE={trails:'Moving lights are drawn as trails over a clean, averaged background. Rest the phone on something solid. Through a window, put the lens flat against the glass and turn room lights off.',paint:'In a dark room, rest the phone and move a small light. The room is dimmed behind your light.',stars:'Use a tripod, a very dark clear sky and 5 to 15 minutes. Faint stars may not show. If stars disappear, lower "Hide faint lights" afterwards.',night:'Averages frames to reduce noise, then brightens. Use a tripod. Stars are not aligned, so keep it to 5 to 30 seconds.',silky:'Averages frames so water and crowds blur. Use a tripod.'};
+const averaging=t=>t==='night'||t==='silky';
+/* Starting settings for each type: background light (%), faint light cut-off (levels), gap filling (pixels at 1920 wide) */
+const LDEF={trails:{bg:85,faint:14,gap:12},paint:{bg:35,faint:18,gap:12},stars:{bg:90,faint:3,gap:0},night:{bg:100,faint:0,gap:0},silky:{bg:100,faint:0,gap:0}};
+let rec=null,lock=null,xp=null;
+/* Two things are collected: the brightest light at each point (kept by the graphics chip, so every frame can be used)
+   and a running total for the average. Only one strip of each frame is added to the total, to keep up with the camera. */
+function newStack(type,w,h){const c=canvas(w,h),x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,w,h);
+const bands=averaging(type)?3:6,bh=Math.ceil(h/bands),band=canvas(w,bh);
+return{type,w,h,c,x,n:0,bands,bh,band,bx:band.getContext('2d',{willReadFrequently:true}),sum:new Float32Array(w*h*3),count:new Uint32Array(bands),next:0}}
+function addBand(s,frame,k){const y=k*s.bh,hh=Math.min(s.bh,s.h-y);if(hh<1)return;s.bx.drawImage(frame,0,y,s.w,hh,0,0,s.w,hh);const d=s.bx.getImageData(0,0,s.w,hh).data,sum=s.sum;
+for(let i=0,j=y*s.w*3;i<d.length;i+=4,j+=3){sum[j]+=d[i];sum[j+1]+=d[i+1];sum[j+2]+=d[i+2]}s.count[k]++}
+/* "frame" is a canvas the same size as the stack */
+function addFrame(s,frame,whole){if(!averaging(s.type)){s.x.globalCompositeOperation='lighten';s.x.drawImage(frame,0,0)}
+if(whole||!s.n){for(let k=0;k<s.bands;k++)addBand(s,frame,k)}else{addBand(s,frame,s.next);s.next=(s.next+1)%s.bands}s.n++}
+function blur3(a,w,h){const t=new Uint8Array(a.length),o=new Uint8Array(a.length);
+for(let y=0;y<h;y++){const r=y*w;for(let x=0;x<w;x++)t[r+x]=(a[r+(x?x-1:0)]+a[r+x]+a[r+(x<w-1?x+1:x)]+1)/3}
+for(let y=0;y<h;y++){const r=y*w,u=y?r-w:r,d=y<h-1?r+w:r;for(let x=0;x<w;x++)o[r+x]=(t[u+x]+t[r+x]+t[d+x]+1)/3}return o}
+/* Works out the clean background, the moving light, and how much of that "light" is only noise */
+function prepare(s){const{w,h}=s,n=w*h,B=new Uint8ClampedArray(n*3);
+for(let k=0;k<s.bands;k++){const from=k*s.bh*w*3,to=Math.min(h,(k+1)*s.bh)*w*3,c=s.count[k]||1;for(let j=from;j<to;j++)B[j]=s.sum[j]/c}
+s.B=B;s.sum=null;free(s.band);if(averaging(s.type))return s;
+const M=s.x.getImageData(0,0,w,h).data;let e=new Uint8Array(n);const L=new Uint8Array(n);
+for(let i=0,j=0,q=0;i<n;i++,j+=3,q+=4){const r=M[q]-B[j],g=M[q+1]-B[j+1],b=M[q+2]-B[j+2];let v=r>g?r:g;if(b>v)v=b;e[i]=v>0?v:0;L[i]=(B[j]*2+B[j+1]*5+B[j+2])>>3}
+/* Noise is speckled and real light is joined up, so smoothing first separates the two. Stars are tiny and are left alone. */
+if(s.type!=='stars')e=blur3(e,w,h);
+/* Most of any picture does not move, so the typical value at each background brightness is the noise level there */
+const hist=Array.from({length:9},()=>new Uint32Array(256)),total=new Array(9).fill(0);
+for(let i=0;i<n;i+=7){const k=L[i]>>5;hist[k][e[i]]++;total[k]++;hist[8][e[i]]++;total[8]++}
+const at=(k,p)=>{let c=0;const want=total[k]*p;for(let v=0;v<256;v++){c+=hist[k][v];if(c>=want)return v}return 255};
+const all=at(8,.5),allSpread=Math.max(1.5,all-at(8,.16)),stats=[];
+for(let k=0;k<8;k++){if(total[k]<300){stats.push([all,allSpread]);continue}const mid=Math.min(at(k,.5),all*2+6);stats.push([mid,Math.min(Math.max(1.5,mid-at(k,.16)),allSpread*2+3)])}
+const floor=new Float32Array(256),spread=new Float32Array(256);
+for(let v=0;v<256;v++){const p=Math.min(7,Math.max(0,(v-16)/32)),a=Math.floor(p),b=Math.min(7,a+1),f=p-a;floor[v]=stats[a][0]*(1-f)+stats[b][0]*f;spread[v]=stats[a][1]*(1-f)+stats[b][1]*f}
+Object.assign(s,{M,e,L,floor,spread});return s}
+/* Dimming also lowers the black level, which removes the grey or orange glow around lamps and in the sky */
+function backTable(k,lift){const t=new Uint8ClampedArray(256);for(let v=0;v<256;v++){const x=v*lift;t[v]=k<1?Math.max(0,x-(1-k)*36)*(.25+.75*k):x*k}return t}
+/* Builds the picture from the layers. It can be run again whenever the sliders move. */
+function compose(s,o){const{w,h,B,M,e,L}=s,n=w*h,img=s.x.createImageData(w,h),d=img.data,bt=backTable(o.bg/100,s.type==='night'?1.8:1);
+if(!M){for(let i=0,j=0,q=0;i<n;i++,j+=3,q+=4){d[q]=bt[B[j]];d[q+1]=bt[B[j+1]];d[q+2]=bt[B[j+2]];d[q+3]=255}}
+else{const lo=new Float32Array(256),inv=new Float32Array(256),bias=new Float32Array(256),added=new Uint8Array(n);
+for(let v=0;v<256;v++){lo[v]=s.floor[v]+(s.type==='stars'?3.5:2.5)*s.spread[v]+o.faint;inv[v]=1/Math.max(10,4*s.spread[v]);bias[v]=s.floor[v]*.5}
+for(let i=0,j=0,q=0;i<n;i++,j+=3,q+=4){const br=bt[B[j]],bg=bt[B[j+1]],bb=bt[B[j+2]],l=L[i];let k=(e[i]-lo[l])*inv[l];d[q+3]=255;
+if(k<=0){d[q]=br;d[q+1]=bg;d[q+2]=bb;continue}
+k=k>=1?1:k*k*(3-2*k);const cut=bias[l];let r=M[q]-cut-br,g=M[q+1]-cut-bg,b=M[q+2]-cut-bb;r=r>0?r*k:0;g=g>0?g*k:0;b=b>0?b*k:0;
+d[q]=br+r;d[q+1]=bg+g;d[q+2]=bb+b;let top=r>g?r:g;if(b>top)top=b;added[i]=top}
+if(o.gap)fillGaps(d,added,w,h,Math.max(2,Math.round(o.gap*Math.max(w,h)/1920)))}
+s.x.globalCompositeOperation='source-over';s.x.putImageData(img,0,0);return s.c}
+/* Joins broken trails. It first finds which way each trail runs, then fills a gap only when
+   there is light both ahead of it and behind it along that line, so side-by-side trails stay apart. */
+function fillGaps(d,a,w,h,reach){const cw=w>>2,ch=h>>2,size=cw*ch;let g=new Float32Array(size);
+for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){let t=0;for(let v=0;v<4;v++){const r=(y*4+v)*w+x*4;t+=a[r]+a[r+1]+a[r+2]+a[r+3]}g[y*cw+x]=t/16}
+const box=(src,r)=>{const t=new Float32Array(size),o=new Float32Array(size),k=2*r+1;
+for(let y=0;y<ch;y++){const row=y*cw;let sum=0;for(let x=-r;x<=r;x++)sum+=src[row+Math.min(cw-1,Math.max(0,x))];for(let x=0;x<cw;x++){t[row+x]=sum/k;sum+=src[row+Math.min(cw-1,x+r+1)]-src[row+Math.max(0,x-r)]}}
+for(let x=0;x<cw;x++){let sum=0;for(let y=-r;y<=r;y++)sum+=t[Math.min(ch-1,Math.max(0,y))*cw+x];for(let y=0;y<ch;y++){o[y*cw+x]=sum/k;sum+=t[Math.min(ch-1,y+r+1)*cw+x]-t[Math.max(0,y-r)*cw+x]}}return o};
+g=box(box(g,1),1);const xx=new Float32Array(size),yy=new Float32Array(size),xy=new Float32Array(size);
+for(let y=1;y<ch-1;y++)for(let x=1;x<cw-1;x++){const i=y*cw+x,gx=g[i+1]-g[i-1],gy=g[i+cw]-g[i-cw];xx[i]=gx*gx;yy[i]=gy*gy;xy[i]=gx*gy}
+const A=box(box(xx,3),2),C=box(box(yy,3),2),D=box(box(xy,3),2),ox=new Int32Array(reach+1),oy=new Int32Array(reach+1);
+for(let cy=0;cy<ch;cy++)for(let cx=0;cx<cw;cx++){const c=cy*cw+cx;if(g[c]<4)continue;const sum=A[c]+C[c];if(sum<1)continue;
+const diff=A[c]-C[c];if(Math.hypot(diff,2*D[c])/sum<.45)continue;
+const across=.5*Math.atan2(2*D[c],diff),dx=-Math.sin(across),dy=Math.cos(across);for(let t=1;t<=reach;t++){ox[t]=Math.round(dx*t);oy[t]=Math.round(dy*t)}
+for(let y=cy*4;y<cy*4+4;y++)for(let x=cx*4;x<cx*4+4;x++){if(x<reach||y<reach||x>=w-reach||y>=h-reach)continue;const i=y*w+x,here=a[i];if(here>200)continue;
+let ahead=0,behind=0,pa=i,pb=i;for(let t=1;t<=reach;t++){const j=i+oy[t]*w+ox[t],k=i-oy[t]*w-ox[t];if(a[j]>ahead){ahead=a[j];pa=j}if(a[k]>behind){behind=a[k];pb=k}}
+const low=ahead<behind?ahead:behind;if(low<=here+14||low<=28)continue;const from=(ahead<behind?pa:pb)*4,to=i*4;
+for(let k=0;k<3;k++)if(d[from+k]>d[to+k])d[to+k]=d[from+k]}}}
+/* Average of the frames so far, drawn small, as the live view for the averaging types */
+const peek=canvas(1,1);
+function peekAverage(s){const step=Math.max(1,Math.round(s.w/640)),w=Math.floor(s.w/step),h=Math.floor(s.h/step);if(peek.width!==w||peek.height!==h){peek.width=w;peek.height=h}
+const x=peek.getContext('2d'),img=x.createImageData(w,h),d=img.data,gain=s.type==='night'?1.8:1;
+for(let y=0,q=0;y<h;y++){const sy=y*step,c=(s.count[Math.floor(sy/s.bh)]||1)/gain;for(let i=0;i<w;i++,q+=4){const j=(sy*s.w+i*step)*3;d[q]=s.sum[j]/c;d[q+1]=s.sum[j+1]/c;d[q+2]=s.sum[j+2]/c;d[q+3]=255}}
+x.putImageData(img,0,0);return peek}
+/* With only a few chosen photos there is not enough to tell noise from light, so the brightest light is kept as it is */
+const layered=s=>averaging(s.type)||s.n>=8;
+function finishStack(s,label){const wasLive=!!stream;busy=true;$('shoot').disabled=true;$('status').textContent='Cleaning up the picture. This takes a few seconds…';
+setTimeout(()=>{let result=s.c,made=null;
+try{if(layered(s)){prepare(s);made={s,set:{...LDEF[s.type]}};result=compose(s,made.set)}else if(s.type==='paint'){s.x.globalCompositeOperation='multiply';s.x.drawImage(s.c,0,0)}}
+catch(e){made=null;console.error(e)}
+busy=false;$('shoot').disabled=false;stop();setZoom(1);$('auto').classList.remove('on');$('auto').setAttribute('aria-pressed',false);show(result,label);resume=wasLive;
+if(made){made.result=result;openAdjust(made)}
+$('status').textContent=s.n+' frames combined'+(made?'. Use the sliders to clean it further.':'.')+' Auto enhance is off to keep the dark areas.';if(autoSaving())saveResult(s.n)},60)}
+/* Saves a finished long exposure once it has been drawn on screen */
+function saveResult(count){const made=source;setTimeout(async()=>{if(source!==made||stream)return;try{const b=await blobOf();await save(b);showThumb(b);$('status').textContent=count+' frames combined and saved to your phone.'}catch(_){$('status').textContent=count+' frames combined. Tap the round button to save.'}},500)}
+
+/* ---------- Adjusting a finished long exposure ---------- */
+let adjustTimer=0;
+function showAdjust(){const o=xp.set;$('xbg').value=o.bg;$('xfaint').value=o.faint;$('xgap').value=o.gap;$('xbgv').textContent=o.bg+'%';$('xfaintv').textContent=o.faint}
+function openAdjust(made){xp=made;const night=averaging(made.s.type);$('xbar').hidden=false;$('xbar').classList.remove('small');$('xhide').textContent='Hide';$('xfaintrow').hidden=night;$('xgap').hidden=night;showAdjust();document.querySelector('main').classList.add('xing')}
+function closeAdjust(){clearTimeout(adjustTimer);xp=null;$('xbar').hidden=true;document.querySelector('main').classList.remove('xing')}
+function redo(){clearTimeout(adjustTimer);adjustTimer=setTimeout(()=>{if(!xp||source!==xp.result)return;try{compose(xp.s,xp.set);resetAI();analyse(source);draw();$('status').textContent='Updated. Tap the round button to save this version.'}catch(_){$('status').textContent='This phone could not redo the picture. The saved copy is not affected.'}},160)}
+$('xbg').oninput=()=>{xp.set.bg=+$('xbg').value;$('xbgv').textContent=xp.set.bg+'%';redo()};
+$('xfaint').oninput=()=>{xp.set.faint=+$('xfaint').value;$('xfaintv').textContent=xp.set.faint;redo()};
+$('xgap').onchange=()=>{xp.set.gap=+$('xgap').value;redo()};
+$('xreset').onclick=()=>{xp.set={...LDEF[xp.s.type]};showAdjust();redo()};
+$('xhide').onclick=()=>{const small=$('xbar').classList.toggle('small');$('xhide').textContent=small?'Adjust exposure':'Hide'};
+
+/* ---------- Holding the camera steady ---------- */
+const meter=canvas(32,18);
+function meanLight(){const x=meter.getContext('2d',{willReadFrequently:true});x.drawImage(video,0,0,32,18);const d=x.getImageData(0,0,32,18).data;let t=0;for(let i=0;i<d.length;i+=4)t+=d[i]+d[i+1]+d[i+2];return t/(32*18*3)}
+/* If the camera re-adjusts while passing headlights change the scene, the background pumps and turns grainy.
+   Where the phone allows it, this fixes the exposure, using a slower shutter with less ISO, and holds focus and colour. */
+async function holdCamera(){const t=track(),done=[];if(!t)return done;const c=caps(),now=t.getSettings(),has=(k,v)=>!!(c[k]&&c[k].includes&&c[k].includes(v));
+if(has('exposureMode','manual')&&c.exposureTime&&c.iso&&now.exposureTime>0&&now.iso>0){const before=meanLight();
+/* Browsers count shutter time in ten-thousandths of a second: 333 is about 1/30 */
+const time=Math.max(now.exposureTime,Math.min(c.exposureTime.max,333)),iso=Math.round(Math.min(c.iso.max,Math.max(c.iso.min,now.iso*now.exposureTime/time)));
+try{await focusApply({exposureMode:'manual',exposureTime:time,iso});await sleep(700);const after=meanLight(),got=t.getSettings();
+if((got.exposureMode&&got.exposureMode!=='manual')||after<before*.65-3||after>before*1.45+3)throw new Error('changed');done.push('shutter 1/'+Math.round(10000/time)+' sec, ISO '+iso)}
+catch(_){await focusApply({exposureMode:'continuous'}).catch(()=>{});await sleep(500)}}
+if(t!==track())return done;
+const o={};if(done.length){o.exposureMode='manual';const s=t.getSettings();o.exposureTime=s.exposureTime;o.iso=s.iso}
+const k=now.colorTemperature,kr=c.colorTemperature;if(has('whiteBalanceMode','manual')&&kr&&k>=kr.min&&k<=kr.max){o.whiteBalanceMode='manual';o.colorTemperature=k}
+const f=t.getSettings().focusDistance,fr=c.focusDistance;if(!focusLocked&&has('focusMode','manual')&&fr&&f>=fr.min&&f<=fr.max){o.focusMode='manual';o.focusDistance=f}
+if(o.whiteBalanceMode||o.focusMode){try{await focusApply(o);if(o.whiteBalanceMode)done.push('colour held');if(o.focusMode)done.push('focus held')}catch(_){}}
+if(focusLocked){await holdFocus().catch(()=>{});done.push('focus locked')}
+return done}
+async function releaseCamera(){await resize(previewSize());autoHardware();await keepBright().catch(()=>{});if(focusLocked)await holdFocus().catch(()=>{})}
+
+function endRec(keep){const r=rec;rec=null;$('rec').textContent='Start exposure';$('ltype').disabled=$('ldur').disabled=false;$('shoot').textContent=stream?'Capture and save':'Save photo';if(lock){lock.release().catch(()=>{});lock=null}if(keep&&r&&r.stack.n)finishStack(r.stack,'Long exposure');else if(stream)releaseCamera()}
+$('rec').onclick=async()=>{if(rec){endRec(true);return}if(busy)return;if(!stream||!video.videoWidth){$('status').textContent='Start the live camera first, or use "Blend photos I choose".';return}
+openMenu(null);busy=true;$('rec').disabled=$('shoot').disabled=true;$('status').textContent='Preparing the camera. Keep the phone still…';const t=track();let held=[];
+try{await resize(FULLHD);if(t===track()&&mode==='long'){await sleep(600);held=await holdCamera()}}catch(_){}
+busy=false;$('rec').disabled=$('shoot').disabled=false;if(!stream||t!==track()||mode!=='long'){if(stream&&t===track())releaseCamera();return}ready=null;
+const k=Math.min(1,1920/Math.max(video.videoWidth,video.videoHeight)),w=Math.round(video.videoWidth*k),h=Math.round(video.videoHeight*k);
+try{rec={stack:newStack($('ltype').value,w,h),frame:canvas(w,h),start:performance.now(),dur:+$('ldur').value*1000,shown:0,time:-1,held}}catch(_){$('status').textContent='This phone ran out of memory. Close other apps and try again.';releaseCamera();return}
+$('rec').textContent='Stop and keep result';$('shoot').textContent='Stop exposure';$('ltype').disabled=$('ldur').disabled=true;
+if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{if(rec)lock=l;else l.release()}).catch(()=>{})};
+function recTick(ms){const r=rec,left=r.dur-(ms-r.start);
+if(video.currentTime!==r.time){r.time=video.currentTime;cropInto(r.frame,video,video.videoWidth,video.videoHeight,r.frame.width,r.frame.height,mirrored());addFrame(r.stack,r.frame)}
+if(ms-r.shown>500&&r.stack.n){r.shown=ms;const c=averaging(r.stack.type)?peekAverage(r.stack):r.stack.c;if(out.width!==c.width||out.height!==c.height){out.width=c.width;out.height=c.height}octx.drawImage(c,0,0);
+$('status').textContent=Math.max(0,Math.ceil(left/1000))+' sec left, '+r.stack.n+' frames. Noise is cleaned when it finishes.'+(r.held.length?' Held: '+r.held.join(', ')+'.':' Exposure is automatic on this phone.')}
+if(left<=0&&r.stack.n)endRec(true)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec)endRec(true)});
+$('ltype').onchange=()=>$('lnote').textContent=LNOTE[$('ltype').value];$('ltype').onchange();
+$('lpick').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length||busy)return;if(fs.length<2){$('status').textContent='Choose at least 2 photos taken from the same position.';return}if(rec)endRec(false);openMenu(null);$('status').textContent='Blending '+fs.length+' photos…';
+try{let s=null,f=null;for(const file of fs){const i=await load(file);if(!s){const k=Math.min(1,1920/Math.max(i.width,i.height));s=newStack($('ltype').value,Math.round(i.width*k),Math.round(i.height*k));f=canvas(s.w,s.h)}f.getContext('2d').drawImage(i,0,0,s.w,s.h);addFrame(s,f,true)}free(f);finishStack(s,'Blended photos')}catch(_){$('status').textContent='One of those photos could not be opened. Try JPEG or PNG.'}};
+
+/* ---------- Camera modes ---------- */
+let mode='photo';
+const MODES=[['photo','Photo'],['portrait','Portrait',"mPortrait"],['pro','Pro','mPro'],['long','Long exposure','mLong'],['double','Double exposure','mDouble'],['moon','Moon & tele','mMoon']];
+function setMode(k){if(action&&k!=='photo')endAction();if(rec&&k!=='long')endRec(false);if(mode==='pro'&&k!=='pro')autoHardware();const was=mode;mode=k;ready=null;if(stream)$('shoot').textContent='Capture and save';
+$('modes').replaceChildren(...MODES.map(([id,label])=>{const b=document.createElement('button');b.textContent=label;b.className=id===mode?'on':'';b.setAttribute('aria-pressed',id===mode);b.onclick=()=>setMode(id);return b}));
+MODES.forEach(([id,,panel])=>{if(panel)$(panel).hidden=id!==mode});if(k==='long'&&was!=='long'&&stream)$('status').textContent='Long exposure: set it up, tap outside this menu, then press the round button to start.';if(was!=='moon'&&k==='moon')enterMoon();else if(was==='moon'&&k!=='moon')leaveMoon();draw();if(mode==='portrait'){portraitNote();if(stream)loadModel('seg');else refreshStill()}}
+
+/* One render loop for live video and still photos */
+const pre=canvas(1,1);let frames=0,last=0,looping=false,seen=-1,aiAt=0,fpsFrom=0,fpsCount=0;
+/* Shows the real preview size and speed, which helps when reporting a problem */
+function countFrame(ms,w,h){fpsCount++;if(ms-fpsFrom>=1000){if(fpsFrom&&opened==='more')$('info').textContent='Update 10 · preview '+w+' × '+h+' · '+Math.round(fpsCount*1000/(ms-fpsFrom))+' frames per second · '+(mode==='moon'||plain()?'direct camera':'with effects');fpsFrom=ms;fpsCount=0}}
+function tick(ms){requestAnimationFrame(tick);if(busy||!gl)return;layout();const t=ms/1000;
+if(reviewing){if(dirty){dirty=false;renderMoment()}return}
+if(rec){if(video.videoWidth){surface(false);recTick(ms)}return}
+if(stream){const vw=video.videoWidth,vh=video.videoHeight;if(!vw||ready||video.currentTime===seen)return;seen=video.currentTime;countFrame(ms,vw,vh);
+if(mode==='moon'||plain()){surface('video');zoomVideo(zoom);frames=0;return}
+zoomVideo(1);
+if(frames++%15===0)analyse(video,frames>1);
+if(!needSeg()&&!fx.face&&!fx.fest&&!(mode==='double'&&layer)){/* fast path: video straight to the GPU and onto the screen */surface(true);upload(video,vw,vh);gl.uniform1f(U.zm,zoom);gl.uniform1f(U.mx,mirrored()?1:0);grade();return}
+surface(false);const k=Math.min(1,($('quality').value==='fast'?720:960)/Math.max(vw,vh)),w=Math.round(vw*k),h=Math.round(vh*k);cropInto(pre,video,vw,vh,w,h,mirrored());
+const thinking=ms-aiAt>90;if(thinking)aiAt=ms;
+if(thinking&&needSeg()&&!ai.seg.busy&&ai.seg.state!=='off')infer('seg',pre);if(thinking&&fx.face&&!ai.face.busy&&ai.face.state!=='off')infer('face',pre);
+process(pre,t);present(w,h,t)}
+else if(source&&(dirty||((fx.fest||fx.face==='Fish')&&ms-last>60))){surface(false);if(dirty){dirty=false;process(cropped(source),2)}present(source.width,source.height,t);last=ms}}
+function ensure(){if(!looping){looping=true;requestAnimationFrame(tick)}}
+
+/* Phones end the camera or graphics when the app is in the background */
+document.addEventListener('visibilitychange',()=>{const t=track();if(!document.hidden&&t&&t.readyState==='ended')start()});
+cv.addEventListener('webglcontextlost',()=>$('status').textContent='The phone paused graphics. Close ClearShot and open it again.');
+
+/* ---------- Full-screen menus ---------- */
+const TITLES={cartoon:'Live cartoon',looks:'Filters',style:'Art styles',bg:'Scenes',face:'Face filters',fest:'Festivals',modes:'Camera modes',adjust:'Enhance',more:'More'};
+let opened=null;
+function openMenu(name){opened=name;$('drawer').hidden=!name;if(name){hideFocus();if(name==='more')report()}
+document.querySelectorAll('#rail [data-open]').forEach(b=>{const on=b.dataset.open===name;b.classList.toggle('on',on);b.setAttribute('aria-expanded',on)});
+if(!name)return;const effect=['cartoon','looks','style','bg','face','fest'].includes(name),sec=effect?'effects':name;
+document.querySelectorAll('#drawer .sec').forEach(x=>x.hidden=x.dataset.sec!==sec);
+if(effect){tab=name;menu()}$('dtitle').textContent=TITLES[name];$('dbody').scrollTop=0}
+document.querySelectorAll('#rail [data-open]').forEach(b=>b.onclick=()=>openMenu(opened===b.dataset.open?null:b.dataset.open));
+$('dclose').onclick=()=>openMenu(null);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')openMenu(null)});
+/* A tap anywhere outside an open menu closes it. A tap on the picture only closes the menu: it does not also focus. */
+document.addEventListener('pointerdown',e=>{if(!opened||!(e.target instanceof Element)||e.target.closest('#drawer,#rail'))return;const onPicture=!!e.target.closest('#view');openMenu(null);if(onPicture){e.stopPropagation();e.preventDefault()}},true);
+/* A new filter page starts at the top of the list */
+['prev','next'].forEach(id=>$(id).addEventListener('click',()=>$('dbody').scrollTop=0));
+/* Messages appear over the picture, then fade away */
+let fade=0;const toast=()=>{$('status').classList.add('show');clearTimeout(fade);fade=setTimeout(()=>$('status').classList.remove('show'),6000)};
+new MutationObserver(toast).observe($('status'),{childList:true,characterData:true,subtree:true});toast();
+/* Fill the screen with live video. Show the whole frame for photos and festival borders. */
+let laidOut='';
+function layout(){const cover=$('fill').checked&&!!stream&&!ready&&!reviewing&&(!fx.fest||mode==='moon'),drop=!!(ready||rec||counting||(!stream&&hasResult)),flip=!!stream&&!ready&&!drop,pic=shown==='out'?out:shown==='gl'?cv:video,pw=pic.videoWidth||pic.width,ph=pic.videoHeight||pic.height,key=[cover,drop,flip,prefs.grid,shown,pw,ph,innerWidth,innerHeight,!!reviewing].join();
+if(key===laidOut)return;laidOut=key;for(const c of[out,cv,video])c.classList.toggle('fill',cover);$('discard').hidden=!drop;$('flip').style.display=flip?'':'none';
+const g=$('grid');g.hidden=!prefs.grid||!pw;if(g.hidden)return;const vw=view.clientWidth,vh=view.clientHeight,k=Math.min(vw/pw,vh/ph),w=cover?vw:pw*k,h=cover?vh:ph*k;
+Object.assign(g.style,{left:(vw-w)/2+'px',top:(vh-h)/2+'px',width:w+'px',height:h+'px'})}
+/* Discard: cancels a countdown or exposure, or throws away the picture on screen */
+$('discard').onclick=()=>{if(counting){cancelCount();return}if(busy)return;
+if(rec){endRec(false);$('shoot').textContent='Capture and save';$('status').textContent='Exposure discarded.';return}
+if(ready){ready=null;seen=-1;$('shoot').textContent=stream?'Capture and save':'Save photo';$('status').textContent='Photo discarded.';draw();return}
+if(hasResult){const back=resume;show(sample(),'Sample scene');$('status').textContent='Picture discarded.';if(back)start()}};
+
+/* ---------- Delay timer ---------- */
+const DELAYS=[0,3,5,10];let delay=0,counting=null;
+$('delayBtn').onclick=()=>{cancelCount();delay=DELAYS[(DELAYS.indexOf(delay)+1)%DELAYS.length];$('delayBtn').textContent=delay?'⏱ '+delay+' sec':'⏱ Delay off';$('delayBtn').classList.toggle('on',!!delay)};
+function cancelCount(){if(!counting)return;clearInterval(counting.timer);$('shoot').textContent=counting.label;counting=null;$('count3').hidden=true;$('status').textContent='Timer cancelled.'}
+function countdown(then){let left=delay;openMenu(null);counting={label:$('shoot').textContent};$('count3').textContent=left;$('count3').hidden=false;$('shoot').textContent='Cancel timer';
+counting.timer=setInterval(()=>{if(--left>0){$('count3').textContent=left;return}const label=counting.label;clearInterval(counting.timer);counting=null;$('count3').hidden=true;$('shoot').textContent=label;then()},1000)}
+const takeNow=$('shoot').onclick;$('shoot').onclick=()=>{hideFocus();if(counting){cancelCount();return}if(delay&&stream&&!ready&&!busy&&!rec)countdown(takeNow);else takeNow()};
+const exposeNow=$('rec').onclick;$('rec').onclick=()=>{if(counting){cancelCount();return}if(delay&&stream&&!rec&&!busy)countdown(exposeNow);else exposeNow()};
+
+/* ---------- Flash ---------- */
+const FLASH={off:'⚡ Flash off',auto:'⚡ Flash auto',on:'⚡ Flash on',torch:'🔦 Torch on'};
+let flash='off',light={torch:false,modes:[]};
+async function probeLight(){const t=track();light={torch:false,modes:[]};if(!t)return;
+if(window.ImageCapture){try{const c=await within(new ImageCapture(t).getPhotoCapabilities(),3000);light.modes=c.fillLightMode||[]}catch(_){}}
+if(t!==track())return;light.torch=!!(t.getCapabilities&&t.getCapabilities().torch)}
+const setTorch=on=>{const t=track();return t&&light.torch?t.applyConstraints({advanced:[{torch:on}]}).catch(()=>{}):Promise.resolve()};
+function showFlash(){$('flashBtn').textContent=FLASH[flash];$('flashBtn').classList.toggle('on',flash!=='off')}
+const flashChoices=()=>{const c=['off'];if(light.modes.includes('auto'))c.push('auto');if(light.modes.includes('flash')||light.torch||facing==='user')c.push('on');if(light.torch)c.push('torch');return c};
+$('flashBtn').onclick=async()=>{if(!stream){$('status').textContent='Start the camera to use the flash.';return}if(busy)return;await probeLight();const c=flashChoices();
+if(c.length<2){flash='off';showFlash();$('status').textContent='This camera or browser does not let ClearShot control the flash.';return}
+flash=c[(c.indexOf(flash)+1)%c.length];showFlash();await setTorch(flash==='torch');
+if(flash==='on'&&facing==='user'&&!light.torch&&!light.modes.includes('flash'))$('status').textContent='Front camera: the screen turns white as a flash.'};
+/* "Flash on" without a real photo flash: hold the torch, or light the screen for selfies, while capturing */
+async function withLight(photoFlashWorks,job){if(flash!=='on'||photoFlashWorks)return job();
+const screen=!light.torch&&facing==='user';if(screen)$('screenflash').hidden=false;else await setTorch(true);
+try{await new Promise(r=>setTimeout(r,700));return await job()}finally{if(screen)$('screenflash').hidden=true;else await setTorch(false)}}
+
+/* ---------- Settings that are remembered on this phone ---------- */
+const prefs={hd:true,grid:false,mirror:true,autosave:true,smart:false,level:true};
+try{Object.assign(prefs,JSON.parse(localStorage.getItem('clearshot-prefs')||'{}'))}catch(_){}
+const remember=()=>{try{localStorage.setItem('clearshot-prefs',JSON.stringify(prefs))}catch(_){}};
+function mirrored(){return facing==='user'&&prefs.mirror}
+function showToggles(){for(const[id,key,on,off]of[['hdBtn','hd','HD on','HD off'],['gridBtn','grid','# Grid on','# Grid off'],['mirrorBtn','mirror','⇋ Mirror on','⇋ Mirror off']]){$(id).textContent=prefs[key]?on:off;$(id).classList.toggle('on',prefs[key]);$(id).setAttribute('aria-pressed',prefs[key])}$('autosave').checked=prefs.autosave}
+$('hdBtn').onclick=()=>{prefs.hd=!prefs.hd;remember();showToggles();$('status').textContent=prefs.hd?'HD on: uses the largest picture the camera gives the app.':'HD off: smaller files, up to 1920 pixels on the long side.'};
+$('gridBtn').onclick=()=>{prefs.grid=!prefs.grid;remember();showToggles();$('status').textContent=prefs.grid?'Grid on. It is not saved in photos.':'Grid off.'};
+$('mirrorBtn').onclick=()=>{prefs.mirror=!prefs.mirror;remember();showToggles();seen=-1;resetAI();draw();$('status').textContent=facing!=='user'?'Mirror applies to the front camera. Tap "Flip camera" to switch.':prefs.mirror?'Front camera is mirrored, in the preview and saved photos.':'Front camera is not mirrored.'};
+$('autosave').onchange=()=>{prefs.autosave=$('autosave').checked;remember()};
+/* The round button keeps its text for screen readers and shows an icon */
+const shutterIcon=()=>{const t=$('shoot').textContent,long=mode==='long'&&t==='Capture and save';$('shoot').setAttribute('aria-label',long?'Start exposure':t);$('shoot').dataset.icon=t.startsWith('Cancel')?'cancel':t.startsWith('Save')?'save':t.startsWith('Stop')?'stop':long?'expose':'capture'};
+new MutationObserver(shutterIcon).observe($('shoot'),{childList:true,characterData:true,subtree:true});
+
+/* ---------- Touch focus and focus lock (only where the browser allows it) ---------- */
+let focusLocked=false,focusTimer=0;
+const focusModes=()=>{const t=track();return(t&&t.getCapabilities&&t.getCapabilities().focusMode)||[]};
+const focusApply=o=>{const t=track();return t?t.applyConstraints({advanced:[flash==='torch'&&light.torch?{...o,torch:true}:o]}):Promise.reject()};
+function showLock(){$('lockBtn').textContent=focusLocked?'🔒 Focus locked':'🔓 Focus lock';$('lockBtn').classList.toggle('on',focusLocked);$('lockBtn').setAttribute('aria-pressed',focusLocked)}
+function dropLock(){clearTimeout(focusTimer);focusLocked=false;showLock()}
+async function holdFocus(){const t=track(),d=t&&t.getSettings().focusDistance;try{await focusApply({focusMode:'manual',...(d!=null?{focusDistance:d}:{})});await new Promise(r=>setTimeout(r,250));const now=track()&&track().getSettings().focusMode;return !!track()&&(!now||now==='manual')}catch(_){return false}}
+$('lockBtn').onclick=async()=>{if(!stream){$('status').textContent='Start the camera first.';return}
+if(focusLocked){dropLock();focusApply({focusMode:'continuous'}).catch(()=>{});$('status').textContent='Focus unlocked.';return}
+if(!focusModes().includes('manual')){$('status').textContent='This camera or browser does not let ClearShot lock focus.';return}
+clearTimeout(focusTimer);if(await holdFocus()){focusLocked=true;showLock();$('status').textContent='Focus locked. Tap the lock again to release.'}else $('status').textContent='The camera did not accept the focus lock.'};
+/* Every tap shows the focus ring and brightness slider. The tap spot is always sent when the browser accepts one. */
+let startedAt=0,hideTimer=0;
+const caps=()=>{const t=track();return(t&&t.getCapabilities&&t.getCapabilities())||{}};
+function hideFocus(){clearTimeout(hideTimer);$('ring').hidden=true;$('bright').hidden=true;showChip()}
+function hideLater(){clearTimeout(hideTimer);hideTimer=setTimeout(hideFocus,5000)}
+function placeBright(cx,cy){const right=$('drawer').hidden?$('rail').getBoundingClientRect().left:$('drawer').getBoundingClientRect().left,quick=$('quick').getBoundingClientRect(),extra=$('actbar').hidden?null:$('actbar').getBoundingClientRect(),box=$('bright');
+/* The Action bar sits above the zoom bar on upright phones, and at the top when the phone is sideways */
+const low=extra&&extra.top>innerHeight/2,floor=Math.min($('zoombar').getBoundingClientRect().top,low?extra.top:innerHeight)-4;
+let x=cx+44;if(x+44>right-4)x=cx-88;x=Math.max(8,x);if(x<quick.right+4&&floor-quick.bottom-8<120)x=quick.right+8;
+let ceiling=x<quick.right?quick.bottom+8:8;if(extra&&!low&&x<extra.right&&x+44>extra.left)ceiling=Math.max(ceiling,extra.bottom+6);
+const tall=Math.max(110,Math.min(184,floor-ceiling));
+box.style.height=tall+'px';box.style.left=x+'px';box.style.top=Math.max(ceiling,Math.min(floor-tall,cy-tall/2))+'px';box.hidden=false;showChip();hideLater()}
+async function tapFocus(cx,cy){if(!stream||ready||rec||busy||counting||!video.videoWidth)return;
+const r=view.getBoundingClientRect(),k=(video.classList.contains('fill')?Math.max:Math.min)(r.width/video.videoWidth,r.height/video.videoHeight),w=video.videoWidth*k,h=video.videoHeight*k;
+let x=(cx-r.left-(r.width-w)/2)/w,y=(cy-r.top-(r.height-h)/2)/h;if(x<0||x>1||y<0||y>1)return;
+x=(x-.5)/zoom+.5;y=(y-.5)/zoom+.5;if(mirrored())x=1-x;
+$('ring').style.left=cx+'px';$('ring').style.top=cy+'px';$('ring').classList.remove('passive');$('ring').hidden=false;
+if(mode==='moon'){moon.hint={x,y};moon.seen=0;$('bright').hidden=true;hideLater()}else placeBright(cx,cy);
+/* Some phones report their camera controls a moment after the camera starts */
+const t=track();if(!caps().focusMode&&performance.now()-startedAt<3000)await new Promise(r=>setTimeout(r,700));if(t!==track())return;
+const modes=focusModes(),auto=['single-shot','continuous'].find(m=>modes.includes(m)),spot=!!navigator.mediaDevices.getSupportedConstraints().pointsOfInterest;
+$('ring').classList.toggle('passive',!auto);
+const none=facing==='user'?'The front camera reports no adjustable focus. Brightness works.':'This lens or browser reports no adjustable focus. Brightness works. See More for the camera report and other lenses.';
+if(!auto&&!spot){$('status').textContent=none;return}
+clearTimeout(focusTimer);try{await focusApply({...(auto?{focusMode:auto}:{}),...(spot?{pointsOfInterest:[{x,y}]}:{})})}catch(_){$('status').textContent='The camera did not accept the focus request. Brightness still works.';return}
+if(!auto){$('status').textContent=none;return}
+$('status').textContent=mode==='moon'?'Focusing on that spot.':spot?'Focusing where you tapped. Slide the sun for brightness.':'Refocusing. This browser cannot choose the exact spot.';
+focusTimer=setTimeout(async()=>{if(!track())return;if(focusLocked){if(!await holdFocus())dropLock()}else if(modes.includes('continuous'))focusApply({focusMode:'continuous'}).catch(()=>{})},focusLocked?1200:4000)}
+
+/* Brightness: the camera's own exposure control when it works, otherwise adjusted in the app */
+let bright=0,hwBright=false,evFailed=false,evBusy=false,evAgain=false;
+const evRange=()=>{if(manualShutter)return null;const r=caps().exposureCompensation;return r&&r.max>r.min?r:null};
+function softGain(){return hwBright||!bright?1:bright>0?1+bright/100:1+bright/100*.65}
+function showBright(){const g=softGain(),f=g===1?'':'brightness('+g.toFixed(3)+')';for(const e of[video,cv,out])e.style.filter=f}
+const signed=v=>(v>0?'+':'')+v;
+function showChip(){$('bchip').hidden=!bright||!stream||!$('bright').hidden;$('bchip').textContent='☀ Brightness '+signed(bright)}
+function showKnob(){$('bknob').style.top=(100-bright)/2+'%';$('breset').textContent=signed(bright);$('btrack').setAttribute('aria-valuenow',bright);showChip()}
+async function applyBright(){if(evBusy){evAgain=true;return}const t=track(),r=!evFailed&&evRange();
+if(!r){hwBright=false;showBright();return}
+evBusy=true;hwBright=true;showBright();
+let ev=bright>=0?bright/100*Math.max(0,r.max):-bright/100*Math.min(0,r.min);const step=r.step||.1;ev=Math.max(r.min,Math.min(r.max,Math.round(ev/step)*step));
+try{await focusApply({exposureCompensation:ev});const got=t.getSettings().exposureCompensation;if(got==null||Math.abs(got-ev)>step+.01)throw new Error('ignored')}
+catch(_){if(t===track()){evFailed=true;hwBright=false;focusApply({exposureCompensation:0}).catch(()=>{})}}
+evBusy=false;showBright();if(evAgain){evAgain=false;await applyBright()}}
+const keepBright=()=>hwBright&&bright?applyBright():Promise.resolve();
+function setBright(v){v=Math.round(Math.max(-100,Math.min(100,v)));if(Math.abs(v)<5)v=0;if(v===bright||ready||busy)return;bright=v;showKnob();applyBright()}
+function resetBright(){bright=0;hwBright=false;evFailed=false;evAgain=false;showKnob();showBright()}
+const slideTo=e=>{const r=$('btrack').getBoundingClientRect();setBright(100-(e.clientY-r.top)/r.height*200);hideLater()};
+$('btrack').onpointerdown=e=>{e.preventDefault();$('btrack').setPointerCapture(e.pointerId);slideTo(e)};
+$('btrack').onpointermove=e=>{if($('btrack').hasPointerCapture(e.pointerId))slideTo(e)};
+$('btrack').onkeydown=e=>{const d={ArrowUp:10,ArrowRight:10,ArrowDown:-10,ArrowLeft:-10}[e.key];if(d){e.preventDefault();setBright(bright+d);hideLater()}};
+$('breset').onclick=()=>{if(bright&&!ready&&!busy){bright=0;showKnob();applyBright()}hideLater()};
+$('bchip').onclick=()=>{if(stream&&!ready&&!busy)placeBright(innerWidth*.35,innerHeight/2)};
+
+/* Phones with several cameras may open one without autofocus, so the lens can be chosen */
+let lensId='';
+let askedZoom=false;
+/* Moon mode asks for zoom control. If that request fails, the camera is opened the normal way. */
+async function userCamera(video){askedZoom=mode==='moon'&&!!(navigator.mediaDevices.getSupportedConstraints&&navigator.mediaDevices.getSupportedConstraints().zoom);
+if(askedZoom){try{return await navigator.mediaDevices.getUserMedia({video:{...video,zoom:true}})}catch(_){}}
+return navigator.mediaDevices.getUserMedia({video})}
+async function openCamera(){const size={...previewSize(),frameRate:{ideal:30}};
+if(lensId){try{const s=await userCamera({deviceId:{exact:lensId},...size}),t=s.getVideoTracks()[0];facing=t.getSettings().facingMode||(/front/i.test(t.label)?'user':'environment');return s}catch(_){lensId='';$('lens').value=''}}
+return userCamera({facingMode:facing,...size})}
+async function listLenses(){if(!navigator.mediaDevices.enumerateDevices)return;try{const cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId);
+$('lens').replaceChildren(new Option('Automatic',''),...cams.map((d,i)=>new Option(d.label||'Camera '+(i+1),d.deviceId)));$('lens').value=lensId;$('mlens').replaceChildren(new Option('Lens: automatic',''),...cams.map((d,i)=>new Option(d.label||'Camera '+(i+1),d.deviceId)));$('mlens').value=lensId}catch(_){}}
+$('lens').onchange=()=>{lensId=$('lens').value;if(stream)start()};
+function report(){const t=track();if(!t){$('camreport').textContent='Camera report: start the camera to see what it allows.';return}
+const c=caps(),modes=focusModes(),r=evRange(),ua=navigator.userAgent,app=ua.match(/(SamsungBrowser|EdgA|EdgiOS|OPR|FxiOS|Firefox|CriOS|Chrome|Version)\/(\d+)/),os=/Android/.test(ua)?'Android':IOS?'iPhone or iPad':'computer';
+$('camreport').textContent=['Camera report','Lens: '+(t.label||'not named'),'Focus modes: '+(modes.join(', ')||'none reported'),'Tap spot: '+(navigator.mediaDevices.getSupportedConstraints().pointsOfInterest?'browser has the setting':'not in this browser'),'Focus lock: '+(modes.includes('manual')?'offered':'not offered'),'Camera zoom: '+(c.zoom&&c.zoom.max>c.zoom.min?(+c.zoom.min.toFixed(1))+' to '+(+c.zoom.max.toFixed(1)):'not offered'),'Manual exposure: '+(manualRanges()?'offered':'not offered'),'Brightness: '+(r&&!evFailed?'camera exposure '+(+r.min.toFixed(1))+' to '+(+r.max.toFixed(1)):'adjusted in the app'),'Browser: '+(app?app[1].replace('Version','Safari')+' '+app[2]:'unknown')+' on '+os].join('\n')}
+
+/* ---------- Smart Auto: reads the live scene and corrects what needs correcting. Fixed rules, not a trained AI model. ---------- */
+const NOPLAN={amt:0,shd:0,hil:0,ev:0};
+/* In these modes the person is in charge of exposure */
+const manualOnly=()=>mode==='pro'||mode==='long'||mode==='moon';
+const SCENES={
+good:{...NOPLAN,say:'Scene looks good'},
+move:{...NOPLAN,say:'Movement: try Action'},
+dark:{amt:55,shd:.1,hil:0,ev:.3,say:'Low light: lifting, hold still'},
+backlit:{amt:35,shd:.22,hil:-.04,ev:.7,say:'Backlight: lifting subject'},
+bright:{amt:20,shd:0,hil:-.1,ev:-.5,say:'Glare: toning down brights'},
+flat:{amt:45,shd:0,hil:0,ev:0,say:'Flat light: adding contrast'},
+tint:{amt:40,shd:0,hil:0,ev:0,say:'Colour tint: balancing'}};
+let smart=false,plan=NOPLAN,sceneNow='good',sceneNext='',sceneSeen=0,sceneSince=0,switches=[],calmUntil=0,previous=null,smartEv=0,smartEvFailed=false,smartBusy=false,manualShutter=false;
+const look=document.createElement('canvas');look.width=96;look.height=54;const lookx=look.getContext('2d',{willReadFrequently:true});
+function smartLook(){return smart&&!!stream&&!manualOnly()&&(!action||!!reviewing)&&!!(plan.amt||plan.shd||plan.hil)}
+/* Brightness, highlight and shadow shares, centre against edges, colour balance and movement */
+function measure(src){lookx.drawImage(src,0,0,96,54);const d=lookx.getImageData(0,0,96,54).data,n=96*54,y=new Float32Array(n),hist=new Array(256).fill(0),rgb=[0,0,0];let sum=0,mid=0,midN=0;
+for(let i=0;i<n;i++){const r=d[i*4],g=d[i*4+1],b=d[i*4+2],v=r*.299+g*.587+b*.114,cx=i%96,cy=i/96|0;y[i]=v;sum+=v;hist[v|0]++;rgb[0]+=r;rgb[1]+=g;rgb[2]+=b;if(cx>=29&&cx<67&&cy>=16&&cy<38){mid+=v;midN++}}
+const pct=f=>{let c=0;for(let i=0;i<256;i++){c+=hist[i];if(c>=n*f)return i/255}return 1},mean=sum/n;
+let motion=0;if(previous){for(let i=0;i<n;i++)motion+=Math.abs((y[i]-mean)-(previous.y[i]-previous.mean));motion/=n*255}previous={y,mean};
+let clipped=0;for(let i=248;i<256;i++)clipped+=hist[i];
+return{mean:mean/255,centre:mid/midN/255,edge:(sum-mid)/(n-midN)/255,clipped:clipped/n,spread:pct(.95)-pct(.05),cast:Math.max(...rgb)/Math.max(1,Math.min(...rgb)),motion}}
+/* Undo the exposure change the app itself made, so its own correction does not change the verdict */
+const without=(v,ev)=>Math.min(1,Math.pow(Math.pow(v,2.2)/Math.pow(2,ev),1/2.2));
+function judge(m,ev){const mean=without(m.mean,ev),centre=without(m.centre,ev),edge=without(m.edge,ev);
+if(m.motion>.06)return'move';if(mean<.22)return'dark';if(edge>.5&&centre<edge*.62)return'backlit';if(mean>.72||(m.clipped>.12&&ev<=0))return'bright';if(m.cast>1.35)return'tint';if(m.spread<.3)return'flat';return'good'}
+function resetSmart(){plan=NOPLAN;sceneNow='good';sceneNext='';sceneSeen=0;sceneSince=0;switches=[];calmUntil=0;previous=null;smartEv=0;smartEvFailed=false}
+async function exposureFor(want){const t=track(),r=!smartEvFailed&&evRange();if(!t||!r||bright){if(bright)smartEv=0;return}
+const step=r.step||.1,ev=Math.max(r.min,Math.min(r.max,Math.round(want/step)*step));if(Math.abs(ev-smartEv)<step/2)return;
+try{await focusApply({exposureCompensation:ev});const got=t.getSettings().exposureCompensation;if(got==null||Math.abs(got-ev)>step+.01)throw new Error('ignored');if(t===track())smartEv=ev}
+catch(_){if(t===track()){smartEvFailed=true;smartEv=0;focusApply({exposureCompensation:0}).catch(()=>{})}}}
+async function smartTick(){if(!smart||!stream||!video.videoWidth||busy||rec||ready||reviewing||counting||smartBusy||document.hidden||video.readyState<2)return;
+$('scene').hidden=false;if(manualOnly()){$('scene').textContent='✨ Paused in this mode';if(smartEv&&!bright){smartEv=0;focusApply({exposureCompensation:0}).catch(()=>{})}return}
+smartBusy=true;try{const now=performance.now(),verdict=judge(measure(video),smartEv);
+if(verdict===sceneNow)sceneSeen=0;else{if(verdict!==sceneNext){sceneNext=verdict;sceneSeen=0}sceneSeen++;
+/* A new scene must be seen three times in a row, and a change is held for a few seconds so the picture does not pulse */
+if(sceneSeen>=3&&(now-sceneSince>3000||verdict==='move')){sceneNow=verdict;sceneSince=now;sceneSeen=0;switches=switches.filter(a=>now-a<20000);switches.push(now);if(switches.length>=4){calmUntil=now+30000;switches=[]}
+const was=smartLook();plan=SCENES[sceneNow];if(was!==smartLook()){frames=0;seen=-1}draw()}}
+if(action){$('scene').textContent='✨ Auto: fixes the picture you pick'}else $('scene').textContent='✨ '+SCENES[sceneNow].say+(bright?' (your brightness)':'');
+await exposureFor(action||now<calmUntil?0:plan.ev)}finally{smartBusy=false}}
+setInterval(smartTick,500);
+function showSmart(){$('smartBtn').textContent=smart?'✨ Smart Auto on':'✨ Smart Auto off';$('smartBtn').classList.toggle('on',smart);$('smartBtn').setAttribute('aria-pressed',smart)}
+$('smartBtn').onclick=async()=>{smart=!smart;prefs.smart=smart;remember();showSmart();const had=smartEv;resetSmart();smartEv=had;seen=-1;frames=0;draw();
+if(smart){if(stream)autoHardware();$('status').textContent=stream?'Smart Auto on. It watches the scene and corrects it.':'Smart Auto on. It works once the live camera starts.'}
+else{$('scene').hidden=true;if(had&&!bright)focusApply({exposureCompensation:0}).catch(()=>{});smartEv=0;$('status').textContent='Smart Auto off.'}};
+
+/* ---------- Action mode: keeps the latest frames, so a moment from just before the tap can be saved ---------- */
+const BEFORE=800,AFTER=400,BUDGET=(IOS?100:160)*1e6;
+const DETAIL={standard:{side:1280,gap:1000/30,w:1280,h:720,fps:30},smooth:{side:960,gap:1000/60,w:1280,h:720,fps:60},big:{side:1920,gap:1000/15,w:1920,h:1080,fps:30}};
+let action=false,recent=[],spare=[],ringRun=0,lastKept=0,holdRing=false,catching=null,reviewing=null,infoAt=0;
+const detail=()=>DETAIL[$('adetail').value]||DETAIL.standard;
+function keepFrame(at){const vw=video.videoWidth,vh=video.videoHeight;if(!action||!stream||holdRing||reviewing||rec||!vw||document.hidden)return;
+const d=detail(),k=Math.min(1,d.side/Math.max(vw,vh)),w=Math.round(vw*k),h=Math.round(vh*k),most=Math.floor(BUDGET/(w*h*4)),gap=Math.max(d.gap,(BEFORE+AFTER)/(most-1));
+if(at-lastKept<gap*.75)return;lastKept=at;
+while(recent.length&&(at-recent[0].t>BEFORE+AFTER+60||recent.length>=most))spare.push(recent.shift().c);
+const c=spare.pop()||canvas(w,h);if(c.width!==w||c.height!==h){c.width=w;c.height=h}c.getContext('2d').drawImage(video,0,0,w,h);recent.push({c,t:at});
+if(at-infoAt>1000&&recent.length>5&&!catching){infoAt=at;const span=(at-recent[0].t)/1000;$('ainfo').textContent='Ready: '+Math.round((recent.length-1)/span)+' frames a sec, '+w+' × '+h+'. Tap the shutter.'}}
+/* Uses the browser's per-frame signal where there is one, with the camera's own time for each frame */
+function watchFrames(){const run=++ringRun;
+if(video.requestVideoFrameCallback){const next=(now,info)=>{if(run!==ringRun)return;let at=info&&info.captureTime||now;if(Math.abs(at-now)>1000)at=now;keepFrame(at);video.requestVideoFrameCallback(next)};video.requestVideoFrameCallback(next)}
+else{let time=-1;const next=now=>{if(run!==ringRun)return;if(video.currentTime!==time){time=video.currentTime;keepFrame(now)}requestAnimationFrame(next)};requestAnimationFrame(next)}}
+function haltRing(){ringRun++;catching=null;for(const f of recent)free(f.c);for(const c of spare)free(c);recent=[];spare=[];lastKept=0;holdRing=false}
+async function armAction(){haltRing();const t=track();if(!t)return;const d=detail();$('ainfo').textContent='Action: getting ready…';
+try{await t.applyConstraints({width:{ideal:d.w},height:{ideal:d.h},frameRate:{ideal:d.fps}})}catch(_){}
+if(!action||t!==track())return;if(flash==='torch')await setTorch(true);watchFrames()}
+function showAction(){$('actBtn').textContent=action?'🏃 Action on':'🏃 Action off';$('actBtn').classList.toggle('on',action);$('actBtn').setAttribute('aria-pressed',action);$('actbar').hidden=!action;document.querySelector('main').classList.toggle('acting',action)}
+function endAction(){if(!action)return;closeReview();action=false;haltRing();showAction();seen=-1;frames=0;
+const t=track();if(t){const back=manualShutter;manualShutter=false;$('ashutter').value='auto';if(back)focusApply({exposureMode:'continuous'}).catch(()=>{});t.applyConstraints({...previewSize(),frameRate:{ideal:30}}).then(()=>{if(flash==='torch')return setTorch(true)}).catch(()=>{})}}
+$('actBtn').onclick=async()=>{if(busy||rec||catching){return}cancelCount();
+if(action){endAction();$('status').textContent='Action mode off.';return}
+if(mode!=='photo')setMode('photo');ready=null;action=true;showAction();openMenu(null);hideFocus();
+$('status').textContent='Action: keep the camera on the action and tap the shutter at the moment. Flash is not used.';
+if(stream){$('shoot').textContent='Capture and save';armAction()}else await start()};
+$('adetail').onchange=()=>{if(action&&stream)armAction()};
+/* A faster shutter needs manual exposure: same brightness, shorter time, more sensitivity */
+$('ashutter').onchange=async()=>{const t=track(),want=+$('ashutter').value,c=caps();if(!t)return;
+const auto=async why=>{manualShutter=false;$('ashutter').value='auto';await focusApply({exposureMode:'continuous'}).catch(()=>{});if(why)$('status').textContent=why;await keepBright()};
+if(!want){await auto('Shutter back to automatic.');return}
+if(!(c.exposureMode&&c.exposureMode.includes('manual')&&c.exposureTime&&c.iso)){await auto('This phone or browser does not let ClearShot set the shutter speed.');return}
+$('status').textContent='Measuring the light…';await auto('');await new Promise(r=>setTimeout(r,800));if(t!==track()||!action)return;
+const now=t.getSettings(),time=now.exposureTime,iso=now.iso;if(!(time>0&&iso>0)){await auto('The camera does not report its current exposure, so the shutter stays automatic.');return}
+const target=10000/want;if(time<=target*1.15){await auto('The camera is already about that fast, so the shutter stays automatic.');return}
+const newIso=Math.min(c.iso.max,iso*time/target),newTime=Math.max(c.exposureTime.min,iso*time/newIso);
+if(newTime>time*.8){await auto('Not enough light for a faster shutter.');return}
+try{await focusApply({exposureMode:'manual',exposureTime:newTime,iso:Math.round(newIso)});const got=t.getSettings();if(got.exposureMode&&got.exposureMode!=='manual')throw new Error('ignored');
+manualShutter=true;$('ashutter').value=String(want);await keepBright();$('status').textContent='Shutter about 1/'+Math.round(10000/newTime)+', ISO '+Math.round(newIso)+'. Exposure is now fixed, so choose it again if the light changes.'}
+catch(_){await auto('The camera did not accept a faster shutter.')}};
+
+/* How much fine detail a frame has. A blurred frame scores lower. */
+function sharpness(c){const k=320/Math.max(c.width,c.height),w=Math.round(c.width*k),h=Math.round(c.height*k),t=reuse('sharp',w,h),x=t.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data,g=i=>d[i*4+1];let sum=0,sq=0,n=0;
+for(let y=Math.floor(h*.12);y<h*.88;y++)for(let i=Math.floor(w*.12);i<w*.88;i++){const p=y*w+i,v=4*g(p)-g(p-1)-g(p+1)-g(p-w)-g(p+w);sum+=v;sq+=v*v;n++}return sq/n-(sum/n)**2}
+async function catchMoment(tap){if(!action||!stream||catching||reviewing||busy)return;if(recent.length<3){$('status').textContent='Action mode is still getting ready. Try again in a second.';return}
+const mine=catching={tap};hideFocus();openMenu(null);$('ainfo').textContent='Catching the moment…';
+await new Promise(r=>setTimeout(r,Math.max(0,tap+AFTER+70-performance.now())));if(catching!==mine)return;holdRing=true;
+const wanted=recent.filter(f=>f.t>=tap-BEFORE-25&&f.t<=tap+AFTER+25);for(const f of recent)if(!wanted.includes(f))free(f.c);recent=[];
+if(!wanted.length){catching=null;holdRing=false;$('status').textContent='No frames were caught. Try again.';return}
+for(const f of wanted){f.score=sharpness(f.c);f.dt=(f.t-tap)/1000}
+const sharp=wanted.reduce((a,b,i)=>b.score>wanted[a].score?i:a,0),atTap=wanted.reduce((a,b,i)=>Math.abs(b.dt)<Math.abs(wanted[a].dt)?i:a,0);
+reviewing={frames:wanted,sharp,atTap,sel:sharp,saved:new Set(),mirror:mirrored(),ready:null};catching=null;
+document.querySelector('main').classList.add('reviewing');$('review').hidden=false;
+$('film').replaceChildren(...wanted.map((f,i)=>{const b=document.createElement('button'),th=canvas(Math.round(92*f.c.width/f.c.height),92),x=th.getContext('2d');if(reviewing.mirror){x.translate(th.width,0);x.scale(-1,1)}x.drawImage(f.c,0,0,th.width,th.height);
+const l=document.createElement('span');l.textContent=(i===sharp?'★ ':i===atTap?'● ':'')+when(f.dt);b.append(th,l);b.onclick=()=>pickMoment(i);return b}));
+$('status').textContent=wanted.length+' moments caught. ★ is the sharpest, ● is your tap. Pick the one you want.';pickMoment(sharp)}
+const when=dt=>(dt>0.004?'+':dt<-.004?'−':'')+Math.abs(dt).toFixed(2)+'s';
+async function renderMoment(){const r=reviewing;if(!r)return;const index=r.sel,f=r.frames[index];
+if(r.moon){surface(false);if(out.width!==f.c.width||out.height!==f.c.height){out.width=f.c.width;out.height=f.c.height}octx.drawImage(f.c,0,0);const made=blobOf();r.ready={index,job:made};made.catch(()=>{});return}
+let base=canvas(f.c.width,f.c.height);base.getContext('2d').drawImage(f.c,0,0);if(r.mirror)base=flipped(base);const shot=cropped(base);if(shot!==base)free(base);
+if(smart)analyse(shot,false);if(fx.bg||fx.face||mode==='portrait')await runAI(shot);if(r!==reviewing||index!==r.sel){free(shot);return}
+const t=performance.now()/1000;process(shot,t);surface(false);present(shot.width,shot.height,t);free(shot);
+/* The file is prepared now, so saving starts the moment the button is tapped */
+const job=blobOf();r.ready={index,job};job.catch(()=>{})}
+function pickMoment(i){const r=reviewing;if(!r)return;r.sel=Math.max(0,Math.min(r.frames.length-1,i));r.ready=null;
+[...$('film').children].forEach((b,n)=>b.classList.toggle('on',n===r.sel));const b=$('film').children[r.sel];$('film').scrollLeft=b.offsetLeft-$('film').offsetLeft-$('film').clientWidth/2+b.clientWidth/2;
+if(r.moon){$('mwhen').textContent=r.frames[r.sel].name;$('msave').textContent=r.saved.has(r.sel)?'Saved ✓ (save again)':'Save this picture';draw();return}
+const f=r.frames[r.sel],tags=[r.sel===r.sharp?'sharpest':'',r.sel===r.atTap?'your tap':''].filter(Boolean).join(', ');
+$('mwhen').textContent=(r.sel+1)+' of '+r.frames.length+' · '+when(f.dt)+(tags?' · '+tags:'');$('msave').textContent=r.saved.has(r.sel)?'Saved ✓ (save again)':'Save this moment';draw()}
+function closeReview(){const r=reviewing;if(!r)return;reviewing=null;for(const f of r.frames)free(f.c);$('film').replaceChildren();$('review').hidden=true;$('review').classList.remove('moonpick');document.querySelector('main').classList.remove('reviewing');holdRing=false;lastKept=0;seen=-1;frames=0;draw()}
+$('mdone').onclick=closeReview;$('mprev').onclick=()=>reviewing&&pickMoment(reviewing.sel-1);$('mnext').onclick=()=>reviewing&&pickMoment(reviewing.sel+1);
+$('mtap').onclick=()=>reviewing&&pickMoment(reviewing.atTap);$('msharp').onclick=()=>reviewing&&pickMoment(reviewing.sharp);
+$('msave').onclick=async()=>{const r=reviewing;if(!r||!r.ready||r.ready.index!==r.sel||r.saving)return;const index=r.sel;r.saving=true;
+try{const b=await r.ready.job;await save(b);r.saved.add(index);if(r===reviewing){if(r.sel===index)$('msave').textContent='Saved ✓ (save again)';$('status').textContent=IOS?'Choose "Save Image" to keep it in Photos.':(r.moon?'Picture':'Moment')+' saved to your phone. Check Downloads.'}}
+catch(e){$('status').textContent=e&&(e.code==='declined'||e.name==='AbortError')?'Save cancelled.':'This picture could not be saved. Try again.'}r.saving=false};
+/* The moment is timed from when the finger touches the shutter, not from when it lifts */
+const normalShot=$('shoot').onclick;
+$('shoot').onclick=()=>{if(!action||!stream||counting){normalShot();return}if(catching||reviewing)return;if(delay)countdown(()=>catchMoment(performance.now()));else catchMoment(performance.now())};
+$('shoot').addEventListener('pointerdown',e=>{if(action&&stream&&!delay&&!counting&&e.button===0)catchMoment(e.timeStamp)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&action&&!reviewing){for(const f of recent)spare.push(f.c);recent=[]}});
+smart=!!prefs.smart;showSmart();
+/* iPhones allow less picture memory, so they start with smaller frames to keep the full frame rate */
+if(IOS){$('adetail').value='smooth';$('adetail').options[0].text='720p, about 15 a sec'}
+
+/* ---------- Moon & tele: longest reach, exposure set for the moon, then a burst that is lined up and combined.
+   It only averages and sharpens what the camera recorded. No moon detail is ever added. ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),between=(v,a,b)=>Math.max(a,Math.min(b,v));
+let moon=freshMoon(),camZoom=1,reach=1,zoomFailed=false,zoomBusy=false,zoomAgain=false,moonBusy=false;
+function freshMoon(){return{hit:null,hint:null,seen:0,lastSeen:0,how:'auto',time:0,iso:0,ev:0,wait:0,start:500,sawManual:false,limit:false,manualFailed:false,evFailed:false}}
+/* The camera's own zoom, where the browser offers it. The browser does not say whether it is optical or digital. */
+function zoomRange(){const r=!zoomFailed&&caps().zoom;if(!r||!(r.max>r.min))return null;const base=r.min>=1?r.min:1;return{min:r.min,max:r.max,step:r.step||.1,base,most:r.max/base}}
+const reachMax=()=>{const z=zoomRange();return Math.min(40,Math.max(1,z?z.most:1)*8)};
+function showReach(){$('zoom').max=reachMax();$('zoom').value=reach;$('zval').textContent=reach.toFixed(1)+'×'}
+async function applyCamZoom(){if(zoomBusy){zoomAgain=true;return}const t=track(),r=zoomRange();if(!t||!r)return;zoomBusy=true;
+const value=+between(Math.round(camZoom*r.base/r.step)*r.step,r.min,r.max).toFixed(3);
+try{await focusApply({zoom:value});const got=t.getSettings().zoom;if(got!=null&&Math.abs(got-value)>r.step*1.5+.01)throw new Error('ignored')}
+catch(_){if(t===track()){zoomFailed=true;camZoom=1;if(mode==='moon')setReach(reach)}}
+zoomBusy=false;if(zoomAgain){zoomAgain=false;await applyCamZoom()}}
+/* Reach is the camera's zoom first, then the app's own crop for whatever is left */
+function setReach(z){reach=Math.round(between(z,1,reachMax())*10)/10;const r=zoomRange(),next=r?between(reach,1,Math.max(1,r.most)):1,moved=Math.abs(next-camZoom)>.001;camZoom=next;
+setZoom(reach/camZoom);showReach();if(moved)applyCamZoom()}
+const userZoom=z=>mode==='moon'&&stream?setReach(z):setZoom(z);
+const zoomNow=()=>mode==='moon'&&stream?reach:zoom;
+const zoomStep=()=>mode!=='moon'?.5:zoomNow()<4?.5:zoomNow()<10?1:2;
+
+/* Finds a bright round or crescent shape on a dark sky. The whole frame is searched, so a moon that fills a zoomed view
+   is still seen against the sky around it, but only a moon whose centre is inside the zoomed view is accepted. */
+const finder=document.createElement('canvas'),finderx=finder.getContext('2d',{willReadFrequently:true});
+function findMoon(){const vw=video.videoWidth,vh=video.videoHeight;if(!vw||!vh)return null;
+const k=Math.min(1,960/Math.max(vw,vh)),w=Math.max(8,Math.round(vw*k)),h=Math.max(8,Math.round(vh*k)),inside=.5/zoom+.01;
+if(finder.width!==w||finder.height!==h){finder.width=w;finder.height=h}finderx.drawImage(video,0,0,w,h);
+const d=finderx.getImageData(0,0,w,h).data,n=w*h,y=new Uint8Array(n),hist=new Uint32Array(256);
+for(let i=0;i<n;i++){const v=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;y[i]=v;hist[v]++}
+let top=255,count=hist[255];while(top>0&&count<6)count+=hist[--top];let middle=0,sum=0;while(middle<255&&(sum+=hist[middle])<n/2)middle++;
+const dimmed=moon.how==='manual'||moon.ev<0;if(top<(dimmed?40:90)||middle>=110)return null;
+const level=Math.max(dimmed?25:70,top*.5,middle+25),done=new Uint8Array(n),stack=new Int32Array(n),found=[];
+for(let s=0;s<n;s++){if(done[s]||y[s]<level)continue;let size=0,area=0,x0=w,x1=0,y0=h,y1=0,ax=0,ay=0,light=0,white=0;stack[size++]=s;done[s]=1;
+while(size){const p=stack[--size],px=p%w,py=p/w|0;area++;ax+=px;ay+=py;light+=y[p];if(y[p]>=250)white++;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
+for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){const qx=px+dx,qy=py+dy;if(qx<0||qy<0||qx>=w||qy>=h)continue;const q=qy*w+qx;if(!done[q]&&y[q]>=level){done[q]=1;stack[size++]=q}}}
+const bw=x1-x0+1,bh=y1-y0+1;if(area<9||bw/bh<.25||bw/bh>4||area/(bw*bh)<.2||bw>w*.92||bh>h*.92)continue;
+const fx_=(ax/area+.5)/w,fy_=(ay/area+.5)/h;if(Math.abs(fx_-.5)>inside||Math.abs(fy_-.5)>inside)continue;
+found.push({area,x:fx_,y:fy_,d:Math.max(bw,bh)/k,mean:light/area,clipped:white/area})}
+if(!found.length)return null;const near=moon.hint,far=a=>Math.hypot((a.x-near.x)*vw,(a.y-near.y)*vh);
+return found.reduce((a,b)=>near?(far(b)<far(a)?b:a):(b.area>a.area?b:a))}
+
+/* Exposure. The camera's automatic exposure sees mostly black sky and turns the moon into a white disc. */
+const manualRanges=()=>{const c=caps();return c.exposureMode&&c.exposureMode.includes('manual')&&c.exposureTime&&c.exposureTime.max>c.exposureTime.min&&c.iso&&c.iso.max>c.iso.min?c:null};
+async function moonAuto(){const c=caps();moon.how='auto';moon.ev=0;moon.limit=false;
+if(c.exposureMode&&c.exposureMode.includes('continuous'))await focusApply({exposureMode:'continuous'}).catch(()=>{});
+if(c.exposureCompensation&&c.exposureCompensation.min<0)await focusApply({exposureCompensation:0}).catch(()=>{})}
+/* "want" is shutter time (in tenths of a millisecond, as browsers use) multiplied by ISO. Short shutter first, to limit shake. */
+async function moonManual(c,want){const t=track(),tr=c.exposureTime,ir=c.iso;let iso=between(100,ir.min,ir.max),time=between(want/iso,tr.min,Math.min(tr.max,Math.max(tr.min,40)));
+if(tr.step)time=between(Math.round(time/tr.step)*tr.step,tr.min,tr.max);iso=Math.round(between(want/time,ir.min,ir.max));
+if(moon.how==='manual'&&iso===moon.iso&&Math.abs(time-moon.time)<1e-6){moon.limit=true;return}
+try{await focusApply({exposureMode:'manual',exposureTime:time,iso});await sleep(60);const got=t.getSettings();if((got.exposureMode&&got.exposureMode!=='manual')||(got.exposureTime>0&&(got.exposureTime>time*2.5+1||got.exposureTime<time/2.5-1)))throw new Error('ignored');
+if(t!==track())return;moon.how='manual';moon.time=time;moon.iso=iso;moon.limit=false;moon.wait=1}
+catch(_){if(t===track()){moon.manualFailed=true;await moonAuto()}}}
+async function moonExpose(hit){const now=performance.now();
+if(!hit){if(moon.how!=='auto'&&now-moon.lastSeen>3000){if(moon.how==='manual'&&!moon.sawManual)moon.start=Math.min(13500,moon.start*3);moon.seen=0;await moonAuto()}return}
+moon.lastSeen=now;moon.seen++;if(moon.how==='manual')moon.sawManual=true;if(moon.wait>0){moon.wait--;return}if(moon.seen<2)return;
+const aim=+$('mbright').value,high=hit.clipped>.05||hit.mean>aim+25,c=!moon.manualFailed&&manualRanges();
+if(c){if(moon.how!=='manual'){moon.sawManual=false;await moonManual(c,moon.start);return}
+if(!high&&hit.mean>=aim-25){moon.limit=false;return}
+let by=between(Math.pow(aim/Math.max(1,hit.mean),2.2),.35,2.8);if(hit.clipped>.05)by=Math.min(by,.6);await moonManual(c,moon.time*moon.iso*by);return}
+const t=track(),r=!moon.evFailed&&caps().exposureCompensation;if(!r||!(r.min<0)){moon.how='none';return}
+const step=r.step||.33;let ev=moon.ev;if(high)ev-=Math.max(step,.7);else if(hit.mean<aim-40&&ev<0)ev+=Math.max(step,.35);
+ev=+between(Math.round(ev/step)*step,r.min,0).toFixed(3);moon.how='ev';if(Math.abs(ev-moon.ev)<step/2){moon.limit=high;return}
+try{await focusApply({exposureCompensation:ev});const got=t.getSettings().exposureCompensation;if(got==null||Math.abs(got-ev)>step+.01)throw new Error('ignored');if(t===track()){moon.ev=ev;moon.wait=1;moon.limit=false}}
+catch(_){if(t===track()){moon.evFailed=true;await moonAuto();moon.how='none'}}}
+const exposureSaid=()=>moon.how==='manual'?'Exposure set for the moon: 1/'+Math.round(10000/moon.time)+' sec, ISO '+moon.iso+'.':moon.how==='ev'?'Exposure turned down '+(moon.ev?moon.ev.toFixed(1):'0')+'.'+(moon.limit?' That is the camera\'s lowest.':''):moon.how==='none'?'This browser cannot lower the exposure, so the moon may look white. Your phone\'s own camera may do better.':'Setting exposure…';
+
+/* A ring around the moon that was found */
+function placeGuide(hit){const g=$('mguide');if(!hit){g.hidden=true;return}const r=view.getBoundingClientRect(),vw=video.videoWidth,vh=video.videoHeight,k=(video.classList.contains('fill')?Math.max:Math.min)(r.width/vw,r.height/vh),size=Math.max(34,hit.d*k*zoom*1.35);
+Object.assign(g.style,{left:r.width/2+(hit.x-.5)*vw*k*zoom+'px',top:r.height/2+(hit.y-.5)*vh*k*zoom+'px',width:size+'px',height:size+'px'});g.hidden=false}
+async function moonTick(){if(mode!=='moon'||!stream||!video.videoWidth||busy||ready||reviewing||counting||moonBusy||document.hidden||video.readyState<2){if(!stream||ready||reviewing)$('mguide').hidden=true;return}
+moonBusy=true;try{const hit=moon.hit=findMoon();if(hit)moon.hint={x:hit.x,y:hit.y};placeGuide(hit);await moonExpose(hit);
+if(mode!=='moon'||busy)return;
+$('minfo').textContent=hit?'Moon found, '+Math.round(hit.d)+' pixels wide'+(hit.d<60?' (small: zoom in or try another lens)':'')+'. '+exposureSaid()+' Tap the round button.':'Looking for the moon. Centre it on a dark sky and tap it. Find it first, then zoom in.'}
+finally{moonBusy=false}}
+setInterval(moonTick,500);
+
+/* The burst: each frame is cut out around the moon, at the camera's own pixels */
+const nextFrame=()=>new Promise(ok=>{let done=false;const end=v=>{if(!done){done=true;ok(v)}};setTimeout(()=>end(false),300);
+if(video.requestVideoFrameCallback)video.requestVideoFrameCallback(()=>end(true));else{const from=video.currentTime,poll=()=>{if(video.currentTime!==from)end(true);else if(!done)requestAnimationFrame(poll)};requestAnimationFrame(poll)}});
+const scratch=document.createElement('canvas'),scratchx=scratch.getContext('2d',{willReadFrequently:true});
+function grabMoon(at,S,W){const vw=video.videoWidth,vh=video.videoHeight,wx=Math.round(between(at.x*vw-W/2,0,vw-W)),wy=Math.round(between(at.y*vh-W/2,0,vh-W));
+if(scratch.width!==W){scratch.width=scratch.height=W}scratchx.drawImage(video,wx,wy,W,W,0,0,W,W);const d=scratchx.getImageData(0,0,W,W).data,edge=[];
+for(let i=0;i<W;i+=4)edge.push(d[i*4+1],d[((W-1)*W+i)*4+1],d[i*W*4+1],d[(i*W+W-1)*4+1]);edge.sort((a,b)=>a-b);const back=edge[edge.length>>1];
+let top=0;for(let i=1;i<d.length;i+=4)if(d[i]>top)top=d[i];if(top<35||top-back<25)return null;
+const level=back+(top-back)*.3;let mass=0,mx=0,my=0,n=0;for(let y=0,i=1;y<W;y++)for(let x=0;x<W;x++,i+=4){const v=d[i]-level;if(v>0){mass+=v;mx+=v*x;my+=v*y;n++}}
+if(n<6)return null;const cx=mx/mass,cy=my/mass,ix=Math.round(cx-S/2),iy=Math.round(cy-S/2);at.x=(wx+cx+.5)/vw;at.y=(wy+cy+.5)/vh;
+if(ix<0||iy<0||ix+S>W||iy+S>W)return null;const px=new Uint8ClampedArray(S*S*4);for(let y=0;y<S;y++){const from=((iy+y)*W+ix)*4;px.set(d.subarray(from,from+S*4),y*S*4)}
+return{px,fx:cx-S/2-ix,fy:cy-S/2-iy,mass}}
+/* Green channel with a light blur, so sensor noise is not mistaken for detail */
+function smoothed(f,S){const a=new Float32Array(S*S),b=new Float32Array(S*S),p=f.px;for(let y=0;y<S;y++)for(let x=0,i=y*S;x<S;x++,i++)a[i]=(p[(x?i-1:i)*4+1]+2*p[i*4+1]+p[(x<S-1?i+1:i)*4+1])/4;
+for(let y=0;y<S;y++)for(let x=0,i=y*S;x<S;x++,i++)b[i]=(a[y?i-S:i]+2*a[i]+a[y<S-1?i+S:i])/4;return b}
+function detailScore(g,S,f,r){let sum=0,sq=0,n=0;const cx=S/2+f.fx,cy=S/2+f.fy;for(let y=1;y<S-1;y++)for(let x=1,i=y*S+1;x<S-1;x++,i++){if((x-cx)**2+(y-cy)**2>r*r)continue;const v=4*g[i]-g[i-1]-g[i+1]-g[i-S]-g[i+S];sum+=v;sq+=v*v;n++}return n?sq/n-(sum/n)**2:0}
+/* Fine alignment to the sharpest frame, to a fraction of a pixel */
+function refine(R,F,S,ref,f){let dx=f.fx-ref.fx,dy=f.fy-ref.fy;const dx0=dx,dy0=dy,step=Math.max(1,Math.floor(S/300));
+for(let pass=0;pass<3;pass++){let n=0,bias=0;const rows=[];for(let y=3;y<S-3;y+=step)for(let x=3;x<S-3;x+=step){const i=y*S+x,gx=(R[i+1]-R[i-1])/2,gy=(R[i+S]-R[i-S])/2;if(gx*gx+gy*gy<4)continue;
+const X=between(x+dx,0,S-1.001),Y=between(y+dy,0,S-1.001),a=X|0,b=Y|0,u=X-a,v=Y-b,j=b*S+a,val=(F[j]*(1-u)+F[j+1]*u)*(1-v)+(F[j+S]*(1-u)+F[j+S+1]*u)*v,diff=val-R[i];rows.push(gx,gy,diff);bias+=diff;n++}
+if(n<20)break;bias/=n;let xx=0,xy=0,yy=0,xe=0,ye=0;for(let i=0;i<rows.length;i+=3){const gx=rows[i],gy=rows[i+1],e=rows[i+2]-bias;xx+=gx*gx;xy+=gx*gy;yy+=gy*gy;xe+=gx*e;ye+=gy*e}
+const det=xx*yy-xy*xy;if(!(det>1e-6))break;const ex=-(yy*xe-xy*ye)/det,ey=-(xx*ye-xy*xe)/det;dx+=between(ex,-1,1);dy+=between(ey,-1,1);if(Math.abs(ex)+Math.abs(ey)<.02)break}
+if(Math.hypot(dx-dx0,dy-dy0)>1.5){dx=dx0;dy=dy0}return{x:ref.fx+dx,y:ref.fy+dy}}
+/* Adds one frame, moved into place, to a grid with twice as many points (smooth cubic resampling) */
+function cubic(O,S,shift){const at=new Int32Array(O*4),w=new Float32Array(O*4);for(let o=0;o<O;o++){const s=(o+.5)/2-.5+shift,i=Math.floor(s),t=s-i,t2=t*t,t3=t2*t;
+w.set([(-t3+2*t2-t)/2,(3*t3-5*t2+2)/2,(-3*t3+4*t2+t)/2,(t3-t2)/2],o*4);for(let n=0;n<4;n++)at[o*4+n]=between(i-1+n,0,S-1)}return{at,w}}
+function addShifted(acc,tmp,f,S,shift){const O=S*2,across=cubic(O,S,shift.x),down=cubic(O,S,shift.y),p=f.px;
+for(let y=0;y<S;y++)for(let o=0;o<O;o++){const t=(y*O+o)*3;let r=0,g=0,b=0;for(let n=0;n<4;n++){const j=(y*S+across.at[o*4+n])*4,k=across.w[o*4+n];r+=p[j]*k;g+=p[j+1]*k;b+=p[j+2]*k}tmp[t]=r;tmp[t+1]=g;tmp[t+2]=b}
+for(let o=0;o<O;o++){const a=down.at[o*4]*O*3,b=down.at[o*4+1]*O*3,c=down.at[o*4+2]*O*3,d=down.at[o*4+3]*O*3,wa=down.w[o*4],wb=down.w[o*4+1],wc=down.w[o*4+2],wd=down.w[o*4+3];
+for(let i=0,j=o*O*3;i<O*3;i++,j++)acc[j]+=tmp[a+i]*wa+tmp[b+i]*wb+tmp[c+i]*wc+tmp[d+i]*wd}}
+function boxBlur(src,O,r){const a=new Float32Array(O*O),b=new Float32Array(O*O),n=2*r+1,clampI=i=>i<0?0:i>=O?O-1:i;
+for(let y=0;y<O;y++){let s=0;for(let i=-r;i<=r;i++)s+=src[y*O+clampI(i)];for(let x=0;x<O;x++){a[y*O+x]=s/n;s+=src[y*O+clampI(x+r+1)]-src[y*O+clampI(x-r)]}}
+for(let x=0;x<O;x++){let s=0;for(let i=-r;i<=r;i++)s+=a[clampI(i)*O+x];for(let y=0;y<O;y++){b[y*O+x]=s/n;s+=a[clampI(y+r+1)*O+x]-a[clampI(y-r)*O+x]}}return b}
+/* Turns the summed grid into a picture. Sharpening only strengthens edges that are already there; very faint differences (noise) are left alone. */
+function moonPicture(acc,count,O,amount){const c=canvas(O,O),x=c.getContext('2d'),img=x.createImageData(O,O),p=img.data;let lum=null,blurred=null;
+if(amount){lum=new Float32Array(O*O);for(let i=0;i<O*O;i++)lum[i]=(acc[i*3]*.299+acc[i*3+1]*.587+acc[i*3+2]*.114)/count;blurred=boxBlur(boxBlur(lum,O,2),O,2)}
+for(let i=0;i<O*O;i++){let add=0;if(amount){const e=lum[i]-blurred[i];add=Math.sign(e)*Math.max(0,Math.abs(e)-.8)*amount*between((lum[i]-12)/30,0,1)}
+for(let n=0;n<3;n++)p[i*4+n]=acc[i*3+n]/count+add;p[i*4+3]=255}
+x.putImageData(img,0,0);if(O>=1080)return c;const big=canvas(1080,1080),bx=big.getContext('2d');bx.imageSmoothingQuality='high';bx.drawImage(c,0,0,1080,1080);free(c);return big}
+async function stackMoon(shots,S,d){for(const f of shots){f.g=null;f.score=detailScore(smoothed(f,S),S,f,d*.55)}
+/* Frames where cloud or a bad cut-out changed the light a lot are left out */
+const typical=shots.map(f=>f.mass).sort((a,b)=>a-b)[shots.length>>1],good=shots.filter(f=>Math.abs(f.mass-typical)<typical*.35).sort((a,b)=>b.score-a.score);
+const used=good.slice(0,Math.max(Math.min(8,good.length),Math.round(good.length*.4))),best=used[0],O=S*2,acc=new Float32Array(O*O*3),tmp=new Float32Array(S*O*3),R=smoothed(best,S);
+for(const f of used){const shift=f===best?{x:f.fx,y:f.fy}:refine(R,smoothed(f,S),S,best,f);addShifted(acc,tmp,f,S,shift);await sleep(0)}
+const stacked=moonPicture(acc,used.length,O,+$('msharpen').value);acc.fill(0);addShifted(acc,tmp,best,S,{x:best.fx,y:best.fy});const single=moonPicture(acc,1,O,0);
+return{stacked,single,used:used.length,total:shots.length}}
+async function moonShot(){if(busy||!stream||mode!=='moon'||reviewing)return;
+if(!findMoon()){$('status').textContent='No moon found. Centre it on a dark sky, tap on it, then try again.';return}
+busy=true;$('shoot').disabled=true;hideFocus();openMenu(null);$('mguide').hidden=true;
+const t=track(),gone=()=>t!==track()||mode!=='moon';let raised=false;
+try{$('minfo').textContent='Moon burst: getting ready. Hold very still…';
+raised=await resize({width:{ideal:3840},height:{ideal:2160}});
+let hit=null;for(let i=0;i<8&&!hit&&!gone();i++){await sleep(i?200:350);hit=findMoon()}
+if(gone())return;if(!hit){$('status').textContent='The moon was lost while preparing. Keep it in view and try again.';return}
+const vw=video.videoWidth,vh=video.videoHeight,most=Math.min(vw,vh),S=Math.min(Math.floor(most*.92),Math.round(between(hit.d*2.2,128,Math.max(900,hit.d*1.2))))&~1,W=Math.min(most,S*2),at={x:hit.x,y:hit.y},wanted=Math.max(8,Math.min(40,Math.floor(BUDGET/(S*S*4)))),shots=[],until=performance.now()+4500;let missed=0;
+while(shots.length<wanted&&performance.now()<until&&!gone()){if(!await nextFrame())continue;const f=grabMoon(at,S,W);if(f){shots.push(f);missed=0;if(shots.length%5===0)$('minfo').textContent='Moon burst: '+shots.length+' frames. Hold very still…'}else if(++missed>4){const again=findMoon();if(again){at.x=again.x;at.y=again.y}missed=0}}
+if(gone())return;if(shots.length<3){$('status').textContent='Too few clear frames. Rest the phone on something steady and try again.';return}
+$('minfo').textContent='Lining up and combining '+shots.length+' frames…';if(raised){raised=false;await resize(previewSize())}await sleep(30);
+const made=await stackMoon(shots,S,hit.d);if(gone()){free(made.stacked);free(made.single);return}
+showMoonResult(made,Math.round(hit.d),hit.clipped>.2)}
+catch(_){$('status').textContent='The moon picture could not be made. Try again.'}
+finally{if(raised&&t===track())await resize(previewSize());busy=false;$('shoot').disabled=false}}
+const WHITE=' Much of the moon is pure white, so that detail is lost and combining cannot bring it back. Try "Moon: darker", or your phone\'s own camera.';
+function showMoonResult(made,across,white){reviewing={moon:true,sel:0,saved:new Set(),ready:null,across,white,frames:[{c:made.stacked,name:'Stacked: '+made.used+' best of '+made.total+' frames',short:'Stacked'},{c:made.single,name:'Sharpest single frame',short:'One frame'}]};
+document.querySelector('main').classList.add('reviewing');$('review').classList.add('moonpick');$('review').hidden=false;$('mguide').hidden=true;
+$('film').replaceChildren(...reviewing.frames.map((f,i)=>{const b=document.createElement('button'),th=canvas(92,92);th.getContext('2d').drawImage(f.c,0,0,92,92);const l=document.createElement('span');l.textContent=f.short;b.append(th,l);b.onclick=()=>pickMoment(i);return b}));
+$('status').textContent='The moon was '+across+' pixels wide in the camera frames. That sets how much detail there is; enlarging adds none.'+(white?WHITE:across<100?' A telephoto lens or clip-on would show more.':'');pickMoment(0);
+if(autoSaving())autoSaveMoon(reviewing)}
+async function autoSaveMoon(r){for(let i=0;i<60;i++){await sleep(100);if(r!==reviewing)return;if(r.ready&&r.ready.index===0&&r.sel===0){try{await save(await r.ready.job);r.saved.add(0);if(r===reviewing){if(r.sel===0)$('msave').textContent='Saved ✓ (save again)';$('status').textContent='Saved to your phone. The moon was '+r.across+' pixels wide in the camera frames; enlarging adds no detail.'+(r.white?WHITE:'')}}catch(_){}return}}}
+
+/* Switching the mode on and off */
+function showMoon(on){$('moonBtn').textContent=on?'🌙 Moon on':'🌙 Moon off';$('moonBtn').classList.toggle('on',on);$('moonBtn').setAttribute('aria-pressed',on);$('moonbar').hidden=!on;document.querySelector('main').classList.toggle('mooning',on);if(!on)$('mguide').hidden=true}
+function enterMoon(){showMoon(true);hideFocus();openMenu(null);flash='off';showFlash();setTorch(false);if(bright){bright=0;showKnob();applyBright()}setZoom(1);reach=1;moon=freshMoon();$('minfo').textContent='Moon mode: starting the camera…';
+$('status').textContent='Moon mode. Find the moon, tap it, then zoom in. Filters and flash are paused.';
+if(!stream)start();else if(facing==='user'){facing='environment';lensId='';$('lens').value='';start()}else armMoon()}
+async function armMoon(){const t=track();if(!t)return;moon=freshMoon();camZoom=1;reach=1;zoomFailed=false;setZoom(1);showReach();
+if(!caps().zoom&&performance.now()-startedAt<3000)await sleep(900);if(t!==track()||mode!=='moon')return;
+/* Some browsers only hand over zoom control when the camera is opened asking for it */
+if(!caps().zoom&&!askedZoom&&navigator.mediaDevices.getSupportedConstraints().zoom){start();return}
+showReach();listLenses()}
+async function leaveMoon(){showMoon(false);const r=zoomRange(),had=camZoom;camZoom=1;reach=1;$('zoom').max=8;zoom=0;setZoom(1);if(reviewing&&reviewing.moon)closeReview();
+if(!stream)return;if(r&&had!==1)focusApply({zoom:r.base}).catch(()=>{});await moonAuto();moon=freshMoon()}
+/* After the video size changes, the camera may need zoom and exposure again */
+async function moonKeep(){if(mode!=='moon')return;if(camZoom!==1)await applyCamZoom();
+if(moon.how==='manual')await focusApply({exposureMode:'manual',exposureTime:moon.time,iso:moon.iso}).catch(()=>{});else if(moon.how==='ev')await focusApply({exposureCompensation:moon.ev}).catch(()=>{})}
+$('moonBtn').onclick=()=>{if(busy||rec)return;cancelCount();if(mode==='moon'){setMode('photo');$('status').textContent='Moon mode off.'}else{if(action)endAction();ready=null;setMode('moon')}};
+$('mlens').onchange=()=>{lensId=$('mlens').value;$('lens').value=lensId;if(stream)start()};
+const actionShot=$('shoot').onclick;
+$('shoot').onclick=()=>{if(mode!=='moon'||!stream||counting||ready){actionShot();return}if(busy||reviewing)return;hideFocus();if(delay)countdown(moonShot);else moonShot()};
+
+/* In long exposure mode the round button starts and stops the exposure */
+const anyShot=$('shoot').onclick;
+$('shoot').onclick=()=>{if(mode!=='long'||!stream||ready||reviewing){anyShot();return}hideFocus();$('rec').onclick()};
+
+/* ---------- Level guide: shows whether the phone is straight, using its motion sensor ---------- */
+const level={listening:false,seen:false,late:false,perm:'',u:null,ok:false,drawn:'',queued:false,buzzed:0};
+const needsAsk=()=>typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function';
+/* No readings yet, on a phone or browser that wants the person to agree first */
+const waiting=()=>!level.seen&&needsAsk()&&level.perm!=='granted';
+function showLevelBtn(){const b=$('levelBtn');let text='📐 Level off',on=false;
+if(prefs.level){if(waiting())text=level.perm==='denied'?'📐 Level blocked':'📐 Allow level';else if(!level.seen&&level.late)text='📐 No sensor';else{text='📐 Level on';on=true}}
+b.textContent=text;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
+function onTilt(e){if(e.beta==null||e.gamma==null)return;const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180,
+/* Which way is up, measured against the phone: x to its right, y to its top, z out of the screen */
+u=[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)];
+if(level.u)for(let i=0;i<3;i++)level.u[i]+=(u[i]-level.u[i])*.3;else level.u=u;
+if(!level.seen){level.seen=true;showLevelBtn()}if(!level.queued){level.queued=true;requestAnimationFrame(drawLevel)}}
+function hideLevel(){$('level').hidden=true;level.drawn=''}
+function drawLevel(){level.queued=false;if(!prefs.level||!level.u||!stream||ready||reviewing){hideLevel();return}
+const[x,y,z]=level.u,len=Math.hypot(x,y,z)||1,ux=x/len,uy=y/len,uz=z/len,flat=Math.hypot(ux,uy),deg=180/Math.PI,
+turn=((screen.orientation&&screen.orientation.angle)??window.orientation??0)/deg,
+sx=ux*Math.cos(turn)-uy*Math.sin(turn),sy=ux*Math.sin(turn)+uy*Math.cos(turn),
+/* Angle below the horizon that the camera in use is pointing */
+down=Math.round(Math.asin(Math.max(-1,Math.min(1,uz)))*deg)*(facing==='user'?-1:1),
+bubble=level.bubble?flat<.42:flat<.34;level.bubble=bubble;
+let roll=0,quarter=0,off,text,sub='';
+if(bubble){off=Math.asin(Math.min(1,flat))*deg}
+else{roll=Math.atan2(sx,sy)*deg;quarter=Math.round(roll/90)*90;off=Math.abs(roll-quarter)}
+/* Different limits for turning green and turning white stop it flickering */
+const was=level.ok;level.ok=off<=(was?1.8:1);
+if(bubble){text=level.ok?'✓ Flat':'Tilted '+Math.round(off)+'° · centre the dot';sub=down>0?'Pointing straight down':'Pointing straight up'}
+else{const tilt=roll-quarter;text=level.ok?'✓ Straight':'Tilted '+off.toFixed(off<9.95?1:0)+'° · turn '+(tilt>0?'right ↻':'left ↺');
+if(Math.abs(down)>=5)sub='Pointing '+Math.abs(down)+'° '+(down>0?'down':'up')}
+if(level.ok&&!was&&Date.now()-level.buzzed>1500){level.buzzed=Date.now();try{if(navigator.vibrate&&(!navigator.userActivation||navigator.userActivation.hasBeenActive))navigator.vibrate(18)}catch(_){}}
+const box=$('level'),dot=bubble?[Math.round(Math.max(-1,Math.min(1,sx/.34))*34),Math.round(Math.max(-1,Math.min(1,-sy/.34))*34)]:[0,0],
+key=[bubble,level.ok,roll.toFixed(1),quarter,dot,text,sub].join('|');
+if(box.hidden)box.hidden=false;else if(key===level.drawn)return;level.drawn=key;
+box.classList.toggle('ok',level.ok);box.classList.toggle('bubble',bubble);
+$('lline').style.transform='rotate('+roll.toFixed(1)+'deg)';$('lquarter').style.transform='rotate('+(quarter%360)+'deg)';
+$('ldot').style.transform='translate('+dot[0]+'px,'+dot[1]+'px)';$('ltext').textContent=text;$('lsub').textContent=sub;$('lsub').hidden=!sub}
+let lateTimer=0;
+function awaitSensor(){clearTimeout(lateTimer);level.late=false;lateTimer=setTimeout(()=>{level.late=true;showLevelBtn()},2500)}
+function listenLevel(on){if(on===level.listening)return;level.listening=on;window[on?'addEventListener':'removeEventListener']('deviceorientation',onTilt);
+if(on)awaitSensor();else{level.u=null;level.seen=false;hideLevel()}}
+/* iPhones, and some newer browsers, only share motion data after the person agrees, and only when asked during a tap */
+function askLevel(){let asked;try{asked=DeviceOrientationEvent.requestPermission()}catch(_){return}
+asked.then(r=>{level.perm=r;if(r==='granted'&&prefs.level){listenLevel(false);listenLevel(true)}else if(r==='denied'&&!level.seen)$('status').textContent='Motion access was not allowed, so the level is off. Close ClearShot fully, open it again and tap Allow.';showLevelBtn()}).catch(()=>showLevelBtn())}
+if(prefs.level)listenLevel(true);
+if(needsAsk()){const first=e=>{if(e.target.closest&&e.target.closest('#levelBtn'))return;document.removeEventListener('click',first,true);if(prefs.level&&waiting())askLevel()};document.addEventListener('click',first,true)}
+$('levelBtn').onclick=()=>{if(prefs.level&&waiting()){askLevel();return}
+prefs.level=!prefs.level;remember();if(prefs.level){listenLevel(true);if(waiting())askLevel();$('status').textContent=stream?'Level on. Turn the phone until the line turns green. It is not saved in photos.':'Level on. It appears over the live camera.'}else{listenLevel(false);$('status').textContent='Level off.'}showLevelBtn()};
+showLevelBtn();
+
+showToggles();shutterIcon();
+
+/* Sample: a dim, warm-cast, noisy evening scene */
+function sample(){const c=document.createElement('canvas');c.width=900;c.height=675;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,430);g.addColorStop(0,'#3a4458');g.addColorStop(1,'#8a6a48');x.fillStyle=g;x.fillRect(0,0,900,675);
+x.fillStyle='#a98c55';x.beginPath();x.arc(640,290,55,0,7);x.fill();
+[['#4d4230',360,90],['#35301f',430,60],['#262216',520,40]].forEach(([col,y,a],n)=>{x.fillStyle=col;x.beginPath();x.moveTo(0,675);for(let i=0;i<=900;i+=15)x.lineTo(i,y+Math.sin(i/(90+n*35)+n*2)*a);x.lineTo(900,675);x.fill()});
+const d=x.getImageData(0,0,900,675),p=d.data;let s=7;for(let i=0;i<p.length;i+=4){s=(s*16807)%2147483647;const z=(s/2147483647-.5)*14;p[i]+=z;p[i+1]+=z;p[i+2]+=z}x.putImageData(d,0,0);return c}
+strip();resetPro();setMode('photo');menu();ensure();
+const STANDALONE=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+if(gl&&STANDALONE){$('tag').textContent='Starting camera…';$('status').textContent='Starting camera…'}else if(gl)show(sample(),'Sample scene');else{$('status').textContent='This browser has WebGL turned off, so photos cannot be processed.';$('shoot').disabled=true}
+</script>
+<script>
+/* Install help and offline support */
+(()=>{
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+if(standalone){if(gl)start();}
+else{
+  const box=document.createElement('div');box.id='install';
+  const btn=document.createElement('button');btn.textContent='Install ClearShot on this phone';
+  const help=document.createElement('p');help.className='dim';help.hidden=true;
+  box.append(btn,help);document.getElementById('settingsBody').append(box);
+  let offer=null;
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();offer=e});
+  addEventListener('appinstalled',()=>box.remove());
+  btn.onclick=async()=>{
+    if(offer){const o=offer;offer=null;o.prompt();await o.userChoice;return}
+    help.hidden=false;
+    help.textContent=IOS?'On iPhone: open this page in Safari, tap Share, then "Add to Home Screen".':'Open the browser menu, then tap "Install app" or "Add to Home screen".';
+  };
+}
+if('serviceWorker' in navigator){
+  const hadCopy=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(reg=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})})).catch(()=>{});
+  /* A new version has finished downloading in the background. The person chooses when to switch. */
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(!hadCopy||document.getElementById('newver'))return;
+    const b=document.createElement('button');b.id='newver';b.textContent='New version ready. Tap to reload.';
+    b.onclick=()=>location.reload();document.querySelector('main').append(b);
+  });
+}
+})();
+</script>
+</body></html>
